@@ -1,0 +1,47 @@
+# Unreal Engine build, cache, and editor output
+/Binaries/
+/Intermediate/
+/Saved/
+/DerivedDataCache/
+/Backup/
+/Plugins/**/Binaries/
+/Plugins/**/Intermediate/
+/Plugins/**/Saved/
+/Plugins/**/DerivedDataCache/
+
+# Generated Visual Studio files and local IDE state
+*.sln
+*.slnx
+*.vcxproj
+*.vcxproj.filters
+*.vcxproj.user
+*.suo
+*.user
+*.userosscache
+*.sln.docstates
+*.VC.db
+*.VC.opendb
+*.sdf
+*.opensdf
+*.ncb
+.vs/
+.idea/
+.vscode/
+.vsidx/
+.ipch/
+ipch/
+/UpgradeLog*.htm
+/UpgradeLog*.xml
+
+# Temporary files and local OS metadata
+*.tmp
+*.temp
+*.log
+*.bak
+*.swp
+*.swo
+~$*
+*~
+.DS_Store
+Thumbs.db
+Desktop.ini
