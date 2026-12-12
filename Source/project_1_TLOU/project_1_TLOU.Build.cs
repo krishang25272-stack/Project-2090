@@ -21,7 +21,11 @@ public class project_1_TLOU : ModuleRules
 			"Slate"
 		});
 
-		PrivateDependencyModuleNames.AddRange(new string[] { });
+		PrivateDependencyModuleNames.AddRange(new string[] { "NavigationSystem", "PhysicsCore", "AnimationCore", "SlateCore" });
+		if (Target.bBuildEditor)
+		{
+			PrivateDependencyModuleNames.AddRange(new string[] { "UnrealEd", "AnimGraph", "MeshDescription", "StaticMeshDescription", "AudioEditor" });
+		}
 
 		PublicIncludePaths.AddRange(new string[] {
 			"project_1_TLOU",

@@ -4,10 +4,40 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/PlayerController.h"
+#include "GameFramework/GameModeBase.h"
 #include "project_1_TLOUPlayerController.generated.h"
 
 class UInputMappingContext;
 class UUserWidget;
+class SWidget;
+
+UENUM(BlueprintType)
+enum class EProject2090Menu : uint8
+{
+	None,
+	Main,
+	Introduction,
+	Pause
+};
+
+UENUM(BlueprintType)
+enum class EProject2090MenuChoice : uint8
+{
+	Play,
+	Continue,
+	Resume,
+	Restart,
+	MainMenu,
+	Quit
+};
+
+UCLASS()
+class AProject2090FrontEndMode : public AGameModeBase
+{
+	GENERATED_BODY()
+public:
+	AProject2090FrontEndMode();
+};
 
 /**
  *  Basic PlayerController class for a third person game
@@ -17,6 +47,30 @@ UCLASS(abstract)
 class Aproject_1_TLOUPlayerController : public APlayerController
 {
 	GENERATED_BODY()
+
+public:
+	UFUNCTION(Exec)
+	void Project2090Restart();
+
+	void ShowIntroduction();
+
+	UFUNCTION(BlueprintPure, Category="Project 2090|Menu")
+	EProject2090Menu GetProjectMenu() const { return ProjectMenu; }
+
+	UFUNCTION(BlueprintCallable, Category="Project 2090|Menu")
+	void ToggleProjectPause();
+
+	UFUNCTION(BlueprintCallable, Category="Project 2090|Menu")
+	bool ChooseMenuAction(EProject2090MenuChoice Choice);
+
+protected:
+	virtual void EndPlay(EEndPlayReason::Type Reason) override;
+
+private:
+	void SetProjectMenu(EProject2090Menu NewMenu);
+	void InteractWithObjective();
+	TSharedPtr<SWidget> ProjectMenuWidget;
+	EProject2090Menu ProjectMenu = EProject2090Menu::None;
 	
 protected:
 

@@ -34,6 +34,9 @@ ipch/
 /UpgradeLog*.xml
 
 # Temporary files and local OS metadata
+__pycache__/
+*.py[cod]
+.pytest_cache/
 *.tmp
 *.temp
 *.log
