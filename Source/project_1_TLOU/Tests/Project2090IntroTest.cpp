@@ -34,10 +34,11 @@ namespace
 	{
 		if (!FParse::Param(FCommandLine::Get(), bWrite ? TEXT("Write2090Prefs") : TEXT("Check2090Prefs"))) { return true; }
 		FString Profile;
-		if (!FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+		if ((!FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+			&& !FParse::Param(FCommandLine::Get(), TEXT("Project2090ProductionCheck")))
 			|| !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile) || Profile.IsEmpty())
 		{
-			Test.AddError(TEXT("Preferences checks need an isolated preview profile."));
+			Test.AddError(TEXT("Preferences checks need an isolated test profile."));
 			return false;
 		}
 		if (bWrite)
@@ -80,6 +81,71 @@ namespace
 		const UWorld* World = GEngine->GetCurrentPlayWorld();
 		return World ? Cast<Aproject_1_TLOUPlayerController>(World->GetFirstPlayerController()) : nullptr;
 	}
+}
+
+// Run on two independent launches in the same disposable profile. This also catches a
+// regression where the old prototype save could route Continue into a development map.
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProject2090ProductionResume, "Project2090.Production.Resume",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
+
+bool FProject2090ProductionResume::RunTest(const FString& Parameters)
+{
+	using EChoice = EProject2090MenuChoice;
+	const bool bWrite = FParse::Param(FCommandLine::Get(), TEXT("Write2090Prefs"));
+	FString Profile;
+	if (!FParse::Param(FCommandLine::Get(), TEXT("Project2090ProductionCheck"))
+		|| FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+		|| bWrite == FParse::Param(FCommandLine::Get(), TEXT("Check2090Prefs"))
+		|| !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile)
+		|| !FPaths::GetCleanFilename(Profile).StartsWith(TEXT("ProductionCheck-"))
+		|| !FPaths::IsSamePath(FPaths::ProjectSavedDir() / TEXT("SaveGames"), Profile / TEXT("Saved/SaveGames")))
+	{
+		AddError(TEXT("Use Production2090.ps1 TestResume with a disposable production profile."));
+		return false;
+	}
+	auto* Controller = CurrentProjectController();
+	if (!TestTrue(TEXT("Opened the main menu"), Controller && Controller->GetProjectMenu() == EProject2090Menu::Main)) { return false; }
+	if (bWrite)
+	{
+		if (UGameplayStatics::DoesSaveGameExist(TEXT("Project2090Route_v1"), 0)
+			|| UGameplayStatics::DoesSaveGameExist(TEXT("Project2090Settings_v1"), 0))
+		{
+			AddError(TEXT("Refusing to overwrite an existing profile."));
+			return false;
+		}
+		auto* Legacy = NewObject<UProject2090Progress>();
+		Legacy->Map = TEXT("/Game/Project2090/Generated/Lvl_2090_Intro");
+		Legacy->Checkpoint = TEXT("IntroCheckpoint");
+		if (!TestTrue(TEXT("Created old preview save"), UGameplayStatics::SaveGameToSlot(Legacy, TEXT("Project2090Route_v1"), 0))
+			|| !TestFalse(TEXT("Continue rejects preview save"), Controller->ChooseMenuAction(EChoice::Load))) { return false; }
+	}
+	if (!TestTrue(TEXT("Open settings"), Controller->ChooseMenuAction(EChoice::Settings))
+		|| !VerifyPreferences(*this, Controller, bWrite)
+		|| !TestTrue(TEXT("Return to menu"), Controller->ChooseMenuAction(EChoice::Back))
+		|| !TestTrue(TEXT("Production settings persisted"), UGameplayStatics::DoesSaveGameExist(TEXT("Project2090Settings_v1"), 0))
+		|| !TestTrue(TEXT("Start or resume city"), Controller->ChooseMenuAction(bWrite ? EChoice::Play : EChoice::Load))) { return false; }
+
+	IntroStep(1.f, [this, bWrite]
+	{
+		auto* PC = CurrentProjectController();
+		auto* Mode = PC ? PC->GetWorld()->GetAuthGameMode<AProject2090IntroGameMode>() : nullptr;
+		if (!TestTrue(TEXT("Original city pawn and objective"), Mode && PC->GetPawn() && Mode->GetCurrentObjective()
+			&& PC->GetWorld()->GetPackage()->GetName() == TEXT("/Game/Project2090/Generated/Lvl_01_AbandonedCity_Playable"))) { return; }
+		if (bWrite)
+		{
+			if (!TestTrue(TEXT("New game starts at checkpoint objective"), Mode->GetCurrentObjective()->ObjectiveId == TEXT("IntroCheckpoint")
+				&& PC->ChooseMenuAction(EChoice::Continue))) { return; }
+			PC->GetPawn()->SetActorLocation(Mode->GetCurrentObjective()->GetActorLocation() + FVector(0,0,100), false, nullptr, ETeleportType::TeleportPhysics);
+		}
+		const auto* Progress = UProject2090Progress::Read();
+		TestTrue(TEXT("Original city persisted"), Progress && Progress->Checkpoint == TEXT("IntroCheckpoint")
+			&& Progress->Map == FName(*PC->GetWorld()->GetPackage()->GetName()));
+		TestTrue(TEXT("Discovery follows checkpoint"), Mode->GetCompletedObjectives() == 1 && Mode->GetCurrentObjective()
+			&& Mode->GetCurrentObjective()->ObjectiveId == TEXT("IntroDiscovery"));
+		TestFalse(TEXT("No development progress written"), UGameplayStatics::DoesSaveGameExist(TEXT("Project2090Preview_v1"), 0));
+		TestFalse(TEXT("No development settings written"), UGameplayStatics::DoesSaveGameExist(TEXT("Project2090PreviewSettings_v1"), 0));
+	});
+	return true;
 }
 
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProject2090IntroTest, "Project2090.Batch4.IntroSmoke",

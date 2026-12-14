@@ -15,8 +15,7 @@
 #include "Project2090HealthComponent.h"
 #include "Project2090Mission.h"
 #include "Tests/AutomationCommon.h"
-#include "Misc/Paths.h"
-#include "UnrealClient.h"
+#include "Project2090RenderSample.h"
 #include "project_1_TLOUCharacter.h"
 #include "project_1_TLOUPlayerController.h"
 
@@ -113,6 +112,8 @@ bool FProject2090ProductionRoute::RunTest(const FString& Parameters)
 		double Deadline = FPlatformTime::Seconds() + 180.;
 		TWeakObjectPtr<APawn> Original;
 		double StreetReady = 0.;
+		uint64 FirstStreetFrame = 0;
+		Project2090Test::FRenderSample Sample;
 		bool bRequested = false;
 	};
 	const auto Run = MakeShared<FRun>();
@@ -156,16 +157,18 @@ bool FProject2090ProductionRoute::RunTest(const FString& Parameters)
 				|| !CheckProductionPaths(World, *this)) { return true; }
 			TestTrue(TEXT("Begin city"), PC->ChooseMenuAction(EChoice::Continue));
 			Advance(EStep::Street);
-			Run->StreetReady = FPlatformTime::Seconds() + 4.;
+			Run->FirstStreetFrame = GFrameCounter;
+			Run->StreetReady = FPlatformTime::Seconds() + 6.;
+			Run->Deadline = Run->StreetReady + 90.;
 			break;
 		case EStep::Street:
 			if (FParse::Param(FCommandLine::Get(), TEXT("ProductionCapture")))
 			{
-				if (FPlatformTime::Seconds() < Run->StreetReady) { return false; }
+				// Cold shader creation can consume several seconds in just one frame.
+				if (FPlatformTime::Seconds() < Run->StreetReady || GFrameCounter - Run->FirstStreetFrame < 180) { return false; }
 				if (!Run->bRequested)
 				{
-					FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir() / TEXT("ProductionCity.png"), true, false);
-					Run->bRequested = true;
+					Run->bRequested = Run->Sample.Tick(*this, PC, TEXT("ProductionCity.png"));
 					return false;
 				}
 				if (FScreenshotRequest::IsScreenshotRequested()) { return false; }

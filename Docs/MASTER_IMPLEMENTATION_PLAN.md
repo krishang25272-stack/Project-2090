@@ -6,6 +6,10 @@
 
 ### Launch the restored route
 
+For standalone play, open `C:\GameDev\project_1_TLOU\Saved\Production-Shipping-20261214-233612\Windows\project_1_TLOU.exe`. Keep the Windows directory together. Start the launcher normally and select **New Game** without adding any arguments. No editor binding is required on this machine.
+
+The Development launcher used for automated city verification is `C:\GameDev\project_1_TLOU\Saved\Production-Development-20261214-233422\Windows\project_1_TLOU.exe`. The steps below are for running from source.
+
 1. Open `.\project_1_TLOU.uproject` in Unreal Engine 5.8.4. The editor and game startup maps are both `/Game/Project2090/Generated/Lvl_2090_MainMenu`. If a previously open level is restored, open this menu map from the Content Browser.
 2. Use Play > Standalone Game and select **New Game**. Do not supply the preview switch. Continue resumes an existing valid checkpoint, so choose New Game to check the city. The briefing should say **01 The Forgotten City**. The game log must identify `Lvl_01_AbandonedCity_Playable`, a visible Quantum mesh and five objectives.
 3. Continue from the briefing. Follow the objective marker through the checkpoint and relay discovery. Press E at the relay, complete the encounter, reach evacuation and select **Enter the metro**. The game loads `Lvl_2090_Depths`. The mask, power bay, platform and lift lead to the signal hall, archive, final transmission and completion screen. See the [manual checklist](#essential) for controls and remaining human checks.
@@ -32,6 +36,29 @@ The root Win64 Development Editor target compiled. The first city test found tha
 - `Saved/ProductionCheck-20261214-192212511/Depths.log` verifies the visible character across the underground and signal hall, mask, recovery, meter, three saved checkpoints, transmission, ending and menu return. Checks used an isolated user directory with no preview switch. These two cases use simulated gameplay, reposition the pawn and force encounter completion. The editor checks used NullRHI with sound off.
 - To verify after future changes run `Scripts\Production2090.ps1 TestEditor` from the project directory. Use `-Chapter City` or `-Chapter Depths` to narrow the test. For a production archive use `Scripts\Production2090.ps1 Package -Configuration Development` and then `Scripts\Production2090.ps1 CheckPackage -ArchiveName <production folder name>`. The optional `-Render` switch on tests saves local gameplay captures. Run these scripts in PowerShell with the installed toolchain and licensed content available.
 - Production packaging requires the original map and Quantum. It checks the archived content manifest and rejects preview or mission-test maps. `Scripts/Verify2090.ps1` is now a development fixture only. It cannot produce a Shipping archive.
+- The editor-only restart test runs with `Scripts\Production2090.ps1 TestResume`. The first attempt stopped before saving because Unreal included a trailing slash in its profile path. The test now checks the full SaveGames directory. Both launches passed in `Saved/ProductionCheck-20261214-234327386`. Write.log records the first launch, which rejected a simulated legacy preview save, changed six settings and reached the first checkpoint. Read.log shows a fresh process restoring the three volume values, look sensitivity, camera feedback and subtitles. Continue opened the original city with Quantum and the relay discovery objective. Only the production progress and preference slots were created in the disposable profile. The test and script changes after packaging do not change runtime game code.
+
+### Restored Windows verification
+
+The Win64 Shipping build, cook, stage and archive passed. The cook reported zero errors and warnings in `Saved/Logs/Production-Shipping-20261214-233612-UAT.log`. The archive manifest includes the original city and daylight level, Quantum, the main menu, Depths and the texture budget settings. It excludes the generated intro and mission test maps. The Shipping launcher opened a responsive window, wrote GameUserSettings.ini under `Saved/ProductionBoot-20261214-234030270` and exited with code 0 on a normal close. The gameplay automation below ran in Development. The Shipping check covered launch and shutdown.
+
+The first full production build finished successfully while the review session was interrupted. On resumption the saved UAT log recorded zero errors and nine slow cache-read warnings. The first rendered Development run confirmed the original street, existing daylight sublevel and visible Quantum, including in the later chapters. Automated tests exercised the game's real menu and state transitions with direct positioning and encounter completion. Local Git checkpoint `98a4faa` records this restoration.
+
+The first city capture showed 80.137 MiB of always-resident geometry against a 400 MiB pool's 20% threshold. The project now uses a 512 MiB ray-tracing geometry pool. After waiting for at least six seconds and 180 frames for the street to stream, the original 800 MiB High texture budget was 107 MiB short. The final High and Epic pools are 1280 and 1536 MiB with the video-memory limit enabled. Low and Medium are unchanged. No on-screen warning was suppressed. The latest city capture has neither memory warning. These project settings leave lighting and atmosphere intact.
+
+- The updated Development cook completed with zero errors or warnings. The last texture-only change reused that cook and game binary in a fresh archive. The configuration is included in the manifest. See `Saved/Logs/Production-Development-20261214-232851-UAT.log` and `Saved/Logs/Production-Development-20261214-233422-UAT.log`.
+- The latest `Saved/ProductionCheck-20261214-233518904/City.log` shows startup in the menu, New Game loading Lvl_01_AbandonedCity_Playable, Daytime_Lighting_2090 loading, seven connected city landmarks, visible Quantum, checkpoint retry and travel to the seven-objective Depths map. No preview URL was used. The capture is `Saved/ProductionCheck-20261214-233518904/Saved/Screenshots/Windows/ProductionCity.png`.
+- `Saved/ProductionCheck-20261214-233241913/Depths.log` and the adjacent Saved/Screenshots/Windows/CampaignTunnel.png and CampaignHall.png document the same binary before the texture-pool adjustment. The test verified the three stored checkpoints, visible Quantum through the signal hall, resources and completion. The rendered game tests used isolated save directories with sound disabled. The audio-output issue in the earlier prototype still requires a manual listening check.
+
+Offscreen D3D12 on the RTX 5060 Laptop GPU, 1920×1080 output, Unreal High at 87% resolution scale. Measurements exclude map travel and screenshot readback. The city had cold shader creation hitches. A crowd manager navigation warning appeared during travel. The real city path checks passed.
+
+| Stationary view | Duration | Mean FPS | p99 tick interval |
+| --- | ---: | ---: | ---: |
+| Original city | 5.016 s | 59.0 | 24.64 ms |
+| Underground | 5.002 s | 124.6 | 10.74 ms |
+| Signal hall | 5.007 s | 125.0 | 9.70 ms |
+
+The city misses the 16.67 ms target in this sample. These results do not establish sustained gameplay speed, the full campaign duration or the performance of the Shipping binary. The next check is a timed manual run with audio, ordinary movement, mission interactions and quitting and continuing at a checkpoint. See [current milestone status](#restored-campaign-milestones-and-handoff) and the [playthrough checklist](#essential).
 
 ### Files changed for restoration
 
@@ -39,9 +66,10 @@ Source files are relative to Source/project_1_TLOU.
 
 | File | Change |
 | --- | --- |
-| Config/DefaultEngine.ini | Opens the campaign menu in the editor. Original rendering configuration kept. |
+| Config/DefaultEngine.ini | Opens the campaign menu in the editor and sets the ray-tracing geometry pool for the original street. |
+| Config/DefaultScalability.ini | Increases High and Epic texture budgets while keeping the VRAM limit active. |
 | Config/DefaultGame.ini | Explicitly cooks the real city with the menu and Depths. Removes the broad Generated folder cook. |
-| Scripts/Production2090.ps1 | Checks local prerequisites, launches isolated production tests and builds and verifies local Windows archives. |
+| Scripts/Production2090.ps1 | Checks local prerequisites, launches isolated production and restart tests and builds and verifies local Windows archives. |
 | Scripts/Verify2090.ps1 | Restricts the disposable preview to development and separates its map list. |
 | Project2090Route.h | Centralizes content paths, development opt-in and installed package checks. |
 | project_1_TLOU.cpp | Selects Quantum and runtime dependencies for native cooking. Excludes the test maps. |
@@ -50,7 +78,9 @@ Source files are relative to Source/project_1_TLOU.
 | Project2090Mission.h and .cpp | Checks the active character and mission layout before overwriting progress. |
 | Project2090Campaign.cpp and Project2090Settings.cpp | Isolate preview progress and preferences from production sessions. |
 | Project2090Scenery.cpp | Leaves the original streets and foliage intact. Adds nonblocking notices at mission anchors. |
-| Tests/Project2090ProductionTest.cpp | Checks real map travel, navigation, pawn binding, checkpoint, relay and evacuation by objective ID. |
+| Tests/Project2090ProductionTest.cpp | Checks real map travel, navigation, pawn binding, checkpoint, relay and evacuation by objective ID. Waits for city streaming before capture. |
+| Tests/Project2090IntroTest.cpp | Checks old preview save rejection, six settings and Continue in a disposable production profile across two editor game processes. |
+| Tests/Project2090RenderSample.h | Shares the same five-second frame and interval sampler across the real city, tunnel and hall. |
 | Tests/Project2090CampaignTest.cpp | Checks Quantum throughout later objectives and recovery in production checks. |
 | Docs/MASTER_IMPLEMENTATION_PLAN.md | Records restored launch steps, evidence, changes and outstanding checks. |
 
@@ -154,7 +184,7 @@ All source paths below are relative to Source/project_1_TLOU. The first-party as
 
 ## Historical prototype delivery and verification
 
-### Windows launch and remaining work
+### Superseded preview launch and remaining work
 
 For a manual playthrough, double-click `C:\GameDev\project_1_TLOU\Saved\P90-Shipping-20261214-185054\Windows\project_1_TLOU.exe`, keep its Windows folder together and select **New Game**. Both archives are local ignored output. No external upload or asset download is required. The tracked, short street and mannequin are used in both packages.
 
@@ -194,15 +224,15 @@ The first two p99 intervals exceed the 16.67 ms budget. The samples exclude user
 - Commit 5878bcb fixed custom settings persistence and added fresh-profile High defaults and comparable frame samples. The 184039 Development archive cooked with zero errors and warnings. Its Cooked-20261214-184327858 logs show the six real Slate controls changed and persisted between separate launches, alongside three passing campaign tests. City, tunnel and hall samples averaged 66.4, 73.9 and 73.9 FPS at 1920×1080 output and 87% resolution scale.
 - The earlier editor mixer initialized Realtek at 48 kHz. During resumed tests Windows rejected the audio device handle in both the packaged game and editor. WASAPI reported IAudioClient::Initialize failure. A separate XAudio2 trial in Sound-20261214-184533206 returned 0x80070006. UE switched to a null device. Cue routing passed on that device. Audible playback and quality remain open. No backend override was retained.
 
-### Milestones and handoff
+## Restored campaign milestones and handoff
 
 | Milestone | State | Evidence or next action |
 | --- | --- | --- |
-| 1. Audit and stabilization | Complete | Tracked source, configuration, toolchain and staging audited. Exclusions above remain in force. |
+| 1. Audit and stabilization | Complete | Source, configuration, toolchain, local runtime bindings and staging checked. The installed city and imported packages remain outside Git. |
 | 2. Movement | Partially complete | Reversals and airborne blending improved. Check authored crouch loops and turns by eye. |
 | 3. Creatures | Partially complete | Navigation, appearance and mission checks passed. Inspect raised limbs, slopes, heavy variants and cloak readability in play. |
 | 4. Audio | Partially complete | Routing, trim and optional replacement slots work. Hardware playback and approved natural takes are outstanding. |
-| 5. City | Partially complete | Five objectives run in the short tracked street. The local full city was excluded from all automated work. |
+| 5. City | Complete | The menu loads the original playable city with its daylight sublevel, Quantum, five objectives and connected navigation. The metro takes the player to Depths. |
 | 6. Beneath the Surface | Complete | A playable generated metro, switch bay, platform, mist and lift connect to the hall. Art remains provisional. |
 | 7. The Last Signal | Complete | Archive, hall encounter, final transmission, ending and completion screen. |
 | 8. Progression | Complete | The automated segments cover the twelve objectives, travel and menu return. Normal playtime remains unmeasured. |
@@ -210,9 +240,9 @@ The first two p99 intervals exceed the 16.67 ms budget. The samples exclude user
 | 10. Equipment | Partially complete | Colour, pose and HUD distinctions. Placeholder geometry awaits approved visual meshes. |
 | 11. Presentation | Partially complete | Story and chapter cards implement the opening and ending. Final pacing and scene quality require a human review. |
 | 12. UI and settings | Partially complete | Menu, HUD, pause and six preference checks passed. Display modes, apply and Quit still require a windowed playthrough. |
-| 13. Checkpoints | Complete | City Continue, later disk reads, retry, fresh state and finished-slot handling passed. Verify the full quit and Continue sequence manually. |
-| 14. Performance | Partially complete | Short offscreen samples cover the first-party route. Profile moving encounters, cold hitches, memory and the locally licensed city separately. |
+| 13. Checkpoints | Complete | Original city Continue across two processes, later disk reads, retry, fresh state and finished-slot handling passed. Verify quitting and continuing from the Shipping UI manually. |
+| 14. Performance | Partially complete | Short stationary samples cover all three chapters. Profile motion and cold hitches, especially the city at 59 FPS in this test. |
 | 15. QA | Partially complete | Targeted regressions and standalone tests cover the campaign. The essential manual playthrough above remains. |
-| 16. Windows packaging | Complete | Both archives built. Development passed all three packaged campaign tests. Shipping passed a window startup check. |
+| 16. Windows packaging | Complete | Development and Shipping archives passed manifest checks. Development passed the two production campaign tests. Shipping passed startup and normal exit. |
 
-The route is a compact playable prototype. The preview is about 52 m long and the tunnel and hall together are about 120 m long. Neither the 15–30 minute target nor the reference images' visual fidelity has been established. No time was added through artificial delays. Assess duration with the real controls and approve any extra gameplay design separately.
+The original city leads into the existing compact underground and hall. The preview remains a separate development fixture. Neither the 15–30 minute target nor the reference images' visual fidelity has been established. No time was added through artificial delays. Assess duration with the real controls and approve any extra gameplay design separately.

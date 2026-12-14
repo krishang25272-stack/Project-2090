@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory,Position=0)]
-    [ValidateSet('TestEditor','Package','CheckPackage')]
+    [ValidateSet('TestEditor','TestResume','Package','CheckPackage')]
     [string] $Step,
     [ValidateSet('Development','Shipping')]
     [string] $Configuration = 'Development',
@@ -44,7 +44,8 @@ if ($Step -eq 'Package') {
     & $uat @uatArgs
     if ($LASTEXITCODE -ne 0) { throw "Production BuildCookRun failed with $LASTEXITCODE" }
 }
-if ($Step -ne 'TestEditor') {
+$useEditor = $Step -in @('TestEditor','TestResume')
+if (!$useEditor) {
     if (!$ArchiveName) { throw 'Specify the production -ArchiveName under Saved.' }
     $windows = Join-Path $saved "$ArchiveName/Windows"
     $launcher = Join-Path $windows 'project_1_TLOU.exe'
@@ -62,11 +63,14 @@ if ($Step -ne 'TestEditor') {
 $profile = Join-Path $saved ('ProductionCheck-' + (Get-Date -Format yyyyMMdd-HHmmssfff))
 if (Test-Path -LiteralPath $profile) { throw 'Test profile must be new.' }
 [void][IO.Directory]::CreateDirectory($profile)
-foreach ($item in @('City','Depths')) {
-    if ($Chapter -ne 'Both' -and $Chapter -ne $item) { continue }
+$cases = if ($Step -eq 'TestResume') { 'Write','Read' } elseif ($Chapter -eq 'Both') { 'City','Depths' } else { $Chapter }
+foreach ($item in $cases) {
     $options = @()
-    if ($Step -eq 'TestEditor') { $options += $project }
-    if ($item -eq 'Depths') {
+    if ($useEditor) { $options += $project }
+    if ($Step -eq 'TestResume') {
+        $test = 'Project2090.Production.Resume'
+        if ($item -eq 'Write') { $options += '-Write2090Prefs' } else { $options += '-Check2090Prefs' }
+    } elseif ($item -eq 'Depths') {
         $options += '/Game/Project2090/Generated/Lvl_2090_Depths?Campaign2090'
         $test = 'Project2090.Campaign.Depths'
     } else {
@@ -79,10 +83,10 @@ foreach ($item in @('City','Depths')) {
         "-ExecCmds=Automation RunTests $test",'-TestExit=Automation Test Queue Empty')
     if ($Render) {
         $options += @('-RenderOffscreen','-Windowed','-ForceRes','-ResX=1920','-ResY=1080')
-        if ($item -eq 'City') { $options += '-ProductionCapture' } else { $options += '-CampaignCapture' }
+        if ($item -eq 'City') { $options += '-ProductionCapture' } elseif ($item -eq 'Depths') { $options += '-CampaignCapture' }
     } else { $options += '-nullrhi' }
     Write-Host "Running $test with log $log"
-    if ($Step -eq 'TestEditor') {
+    if ($useEditor) {
         & (Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe') @options
         $code = $LASTEXITCODE
     } else {
