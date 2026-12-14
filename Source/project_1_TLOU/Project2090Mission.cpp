@@ -1,5 +1,7 @@
 #include "Project2090Mission.h"
 #include "Project2090Scenery.h"
+#include "Project2090Route.h"
+#include "Components/SkeletalMeshComponent.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundBase.h"
 
@@ -20,6 +22,14 @@
 void AProject2090IntroGameMode::StartPlay()
 {
 	Super::StartPlay();
+	if (bContentError)
+	{
+		if (auto* PC = Cast<Aproject_1_TLOUPlayerController>(GetWorld()->GetFirstPlayerController()))
+		{
+			PC->ShowContentError();
+		}
+		return;
+	}
 	FProject2090Scenery(*GetWorld()).Build(IsA<AProject2090DepthsGameMode>());
 	USoundBase* Bed = AmbientLoop ? AmbientLoop.Get() : Project2090Audio::Sound(
 		bUseUndergroundAmbience ? TEXT("Bed_Underground") : TEXT("Bed_City"));
@@ -119,6 +129,22 @@ void AProject2090MissionGameMode::StartPlay()
 		return A.Order == B.Order ? A.ObjectiveId.LexicalLess(B.ObjectiveId) : A.Order < B.Order;
 	});
 	Super::StartPlay();
+	if (IsA<AProject2090IntroGameMode>() && !Project2090Route::IsPreview())
+	{
+		const auto* Pawn = Cast<Aproject_1_TLOUCharacter>(UGameplayStatics::GetPlayerPawn(this, 0));
+		const auto* Hero = Pawn ? Pawn->GetProtagonistVisual() : nullptr;
+		const bool bDepths = IsA<AProject2090DepthsGameMode>();
+		if (!Hero || !Hero->GetSkeletalMeshAsset() || !Hero->IsVisible() || !Pawn->GetMesh()->GetAnimInstance()
+			|| Hero->LeaderPoseComponent.Get() != Pawn->GetMesh() || Objectives.Num() != (bDepths ? 7 : 5))
+		{
+			bContentError = true;
+			UE_LOG(LogTemp, Error, TEXT("Campaign binding failed in %s. Check Quantum and %d objective actors. Progress preserved."),
+				*GetWorld()->GetMapName(), bDepths ? 7 : 5);
+			return;
+		}
+		UE_LOG(LogTemp, Display, TEXT("Production route %s ready with visible Quantum and %d objectives."),
+			*GetWorld()->GetMapName(), Objectives.Num());
+	}
 	bCampaignSave = IsA<AProject2090IntroGameMode>() && UGameplayStatics::HasOption(OptionsString, TEXT("Campaign2090"));
 	if (bCampaignSave && UGameplayStatics::HasOption(OptionsString, TEXT("Resume2090")))
 	{

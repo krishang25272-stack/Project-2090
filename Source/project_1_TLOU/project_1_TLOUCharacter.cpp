@@ -26,6 +26,7 @@
 #include "Project2090HealthComponent.h"
 #include "Project2090Infected.h"
 #include "Project2090Mission.h"
+#include "Project2090Route.h"
 #include "Project2090Settings.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
@@ -141,13 +142,6 @@ Aproject_1_TLOUCharacter::Aproject_1_TLOUCharacter()
 	ProtagonistVisual->SetupAttachment(GetMesh());
 	ProtagonistVisual->SetCollisionProfileName(TEXT("NoCollision"));
 	ProtagonistVisual->SetCanEverAffectNavigation(false);
-	// The locally licensed outfit is optional in a clean checkout.
-	if (FPackageName::DoesPackageExist(TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter")))
-	{
-		static ConstructorHelpers::FObjectFinder<USkeletalMesh> DressedProtagonist(
-			TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter.SKM_QuantumCharacter"));
-		ProtagonistMesh = DressedProtagonist.Object;
-	}
 }
 
 void Aproject_1_TLOUCharacter::BeginPlay()
@@ -189,6 +183,23 @@ void Aproject_1_TLOUCharacter::BeginPlay()
 void Aproject_1_TLOUCharacter::ApplyProtagonistVisual()
 {
 	USkeletalMeshComponent* Driver = GetMesh();
+	const bool bProduction = !Project2090Route::IsPreview() && GetWorld()->GetAuthGameMode<AProject2090IntroGameMode>();
+	if (bProduction)
+	{
+		// A hidden animation driver supplies the original Blueprint locomotion and IK.
+		// Do not expose it if an installation is incomplete or the saved BP override is stale.
+		Driver->SetVisibility(false);
+		ProtagonistVisual->SetVisibility(false);
+	}
+	if ((bProduction || !ProtagonistMesh) && FPackageName::DoesPackageExist(Project2090Route::Hero))
+	{
+		ProtagonistMesh = LoadObject<USkeletalMesh>(nullptr,
+			TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter.SKM_QuantumCharacter"));
+	}
+	else if (bProduction)
+	{
+		ProtagonistMesh = nullptr;
+	}
 	const USkeletalMesh* DriverAsset = Driver->GetSkeletalMeshAsset();
 	if (!ProtagonistMesh || !DriverAsset)
 	{
@@ -221,6 +232,7 @@ void Aproject_1_TLOUCharacter::ApplyProtagonistVisual()
 	}
 	ProtagonistVisual->SetSkeletalMesh(ProtagonistMesh);
 	ProtagonistVisual->SetLeaderPoseComponent(Driver);
+	ProtagonistVisual->SetVisibility(true);
 	Driver->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::AlwaysTickPoseAndRefreshBones;
 	Driver->SetVisibility(false);
 }

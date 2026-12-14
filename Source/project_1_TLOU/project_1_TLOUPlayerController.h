@@ -21,7 +21,8 @@ enum class EProject2090Menu : uint8
 	Descent,
 	Ending,
 	Completion,
-	Settings
+	Settings,
+	ContentError
 };
 
 UENUM(BlueprintType)
@@ -60,6 +61,7 @@ public:
 	void Project2090Restart();
 
 	void ShowIntroduction();
+	void ShowContentError() { SetProjectMenu(EProject2090Menu::ContentError); }
 	void ShowChapterResult(bool bFinal);
 
 	UFUNCTION(BlueprintPure, Category="Project 2090|Menu")

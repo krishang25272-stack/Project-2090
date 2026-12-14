@@ -3,7 +3,7 @@
 #include "Engine/World.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/PackageName.h"
-#include "Misc/CommandLine.h"
+#include "Project2090Route.h"
 #include "Project2090HealthComponent.h"
 #include "project_1_TLOUCharacter.h"
 #include "project_1_TLOUPlayerController.h"
@@ -13,7 +13,7 @@ namespace
 	const TCHAR* ProgressSlot()
 	{
 		// Keep automation and forced preview saves separate even if launched from the editor.
-		return FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+		return Project2090Route::IsPreview()
 			? TEXT("Project2090Preview_v1") : TEXT("Project2090Route_v1");
 	}
 
@@ -28,9 +28,9 @@ UProject2090Progress* UProject2090Progress::Read()
 	if (!UGameplayStatics::DoesSaveGameExist(ProgressSlot(), 0)) { return nullptr; }
 	auto* Save = Cast<UProject2090Progress>(UGameplayStatics::LoadGameFromSlot(ProgressSlot(), 0));
 	if (!Save || Save->Version != 1 || Save->bFinished) { return nullptr; }
-	const bool bKnown = Save->Map == TEXT("/Game/Project2090/Generated/Lvl_2090_Intro")
-		|| Save->Map == TEXT("/Game/Project2090/Generated/Lvl_01_AbandonedCity_Playable")
-		|| Save->Map == TEXT("/Game/Project2090/Generated/Lvl_2090_Depths");
+	// Older prototype builds wrote the preview city into the production slot.
+	// Retain the file, but never offer travel to that city in a production session.
+	const bool bKnown = Save->Map == Project2090Route::FirstChapter() || Save->Map == Project2090Route::Depths;
 	return bKnown && FPackageName::DoesPackageExist(Save->Map.ToString()) ? Save : nullptr;
 }
 

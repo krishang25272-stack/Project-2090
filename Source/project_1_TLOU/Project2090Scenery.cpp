@@ -187,6 +187,7 @@ void FProject2090Scenery::Verge(FVector Base, bool bTree)
 
 void FProject2090Scenery::DressCity()
 {
+	const bool bPreview = UGameplayStatics::GetCurrentLevelName(&World) == TEXT("Lvl_2090_Intro");
 	const FLinearColor Steel(0.115f,0.15f,0.145f), Rust(0.34f,0.135f,0.045f), Glass(0.025f,0.046f,0.048f);
 	const FLinearColor Chalk(0.58f,0.54f,0.41f), Signal(0.42f,0.95f,0.8f);
 	// Use only project mission anchors on the local city. Never change a shared map or light.
@@ -195,6 +196,28 @@ void FProject2090Scenery::DressCity()
 		const FVector Origin = It->GetActorLocation();
 		const FVector Side = It->GetActorRightVector();
 		const FRotator Facing = It->GetActorRotation();
+		if (!bPreview)
+		{
+			// Keep the authored street, vegetation and lighting. These small notices
+			// follow the real route markers and have no collision or navigation influence.
+			const bool bRelay = It->ObjectiveId == TEXT("IntroRelay");
+			const bool bMetro = It->ObjectiveId == TEXT("IntroEvacuation");
+			if (!bRelay && !bMetro && It->ObjectiveId != TEXT("IntroCheckpoint")) { continue; }
+			const FVector Offset = Origin - Side * (bRelay ? 95.0 : 205.0);
+			FHitResult Ground;
+			if (!World.LineTraceSingleByChannel(Ground, Offset+FVector(0,0,90), Offset-FVector(0,0,140), ECC_Visibility)
+				|| Ground.ImpactNormal.Z < 0.75) { continue; }
+			const FVector Post = Ground.ImpactPoint;
+			const FVector Face = It->GetActorForwardVector();
+			const FVector Panel = Post + FVector(0,0,bRelay ? 116.0 : 165.0);
+			const TCHAR* Notice = bRelay ? TEXT("RELAY   /   2090") :
+				bMetro ? TEXT("METRO   /   02") : TEXT("LAST TRAIN   /   2026");
+			Box((Post+Panel)*0.5, {7,7,Panel.Z-Post.Z}, Steel, Facing);
+			Box(Panel, {12,148,43}, Glass, Facing);
+			Box(Panel+FVector(0,0,22), {13,149,3}, bRelay ? Signal : Chalk, Facing);
+			Sign(Panel-Face*7, Facing.Yaw+180, Notice, 11, FColor(204,231,212));
+			continue;
+		}
 		for (double SignSide : {-1.0, 1.0})
 		{
 			const FVector Edge = Origin + Side * (SignSide * 455);
@@ -214,7 +237,7 @@ void FProject2090Scenery::DressCity()
 			Box(Post+FVector(0,0,241), {14,194,4}, Signal, Facing, 2);
 		}
 	}
-	if (UGameplayStatics::GetCurrentLevelName(&World) != TEXT("Lvl_2090_Intro")) { return; }
+	if (!bPreview) { return; }
 
 	// A weathered transit barrier lets the stalled queue read from the pavement.
 	for (double Y : {-640.0,640.0})

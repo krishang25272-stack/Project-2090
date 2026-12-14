@@ -1,4 +1,4 @@
-# Run from the project checkout. Stage once, then Sync and Editor after source changes.
+# Development preview only. Use Production2090.ps1 for the real campaign.
 # The isolated project receives checked-out template and first-party assets only.
 [CmdletBinding()]
 param(
@@ -15,7 +15,8 @@ param(
     [string] $TestMap,
     [ValidatePattern('^P[0-9]{2,5}-Development-[0-9]{8}-[0-9]{6}$')]
     [string] $ArchiveName,
-    [switch] $Render
+    [switch] $Render,
+    [switch] $Preview
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
@@ -98,6 +99,11 @@ if ($Step -in @('Stage','Sync')) {
         if ($file -match '^(Source/.+\.(cs|h|cpp|inl)|Config/.+\.ini)$') { Copy-ProjectFile $file }
     }
     Copy-ProjectFile $project
+    # Only the disposable development checkout points at the test street.
+    $previewConfig = Join-Path $stage 'Config/DefaultGame.ini'
+    Assert-PlainPath $previewConfig
+    $ini = [IO.File]::ReadAllText($previewConfig).Replace('/Generated/Lvl_01_AbandonedCity_Playable','/Generated/Lvl_2090_Intro')
+    [IO.File]::WriteAllText($previewConfig, $ini, [Text.UTF8Encoding]::new($false))
     foreach ($map in $Maps) {
         if ($map -notmatch '^Lvl_(2090|02|03)_[A-Za-z0-9_]+$') { throw "Unexpected first-party map name $map" }
         Copy-ProjectFile "Content/Project2090/Generated/$map.umap"
@@ -126,16 +132,19 @@ if ($Step -eq 'Editor') {
     }
     Write-Host "Map and material verified under $stage. See $log"
 } elseif ($Step -eq 'Package') {
+    if (!$Preview -or $Configuration -ne 'Development') {
+        throw 'This script only builds a development fixture with -Preview. Use Scripts/Production2090.ps1 Package for the original city and Quantum.'
+    }
     $archive = Join-Path $saved ("{0}-{1}-{2}" -f $StageName, $Configuration, (Get-Date -Format yyyyMMdd-HHmmss))
     if (Test-Path -LiteralPath $archive) { throw "Archive already exists at $archive" }
     # Cook packages to local files. Staging still builds IoStore containers, with no dependency
     # on the Zen server retaining every cooked chunk until UnrealPak requests it.
     & (Join-Path $batch 'RunUAT.bat') -nocompileuat BuildCookRun "-project=$stagedProject" -noP4 -platform=Win64 `
-        "-clientconfig=$Configuration" -build -cook '-AdditionalCookerOptions=-SkipZenStore' -stage -pak -archive "-archivedirectory=$archive" -unattended -utf8output
+        "-clientconfig=$Configuration" -build -cook '-AdditionalCookerOptions=-SkipZenStore -Project2090UseIntroPreview' -stage -pak -archive "-archivedirectory=$archive" -unattended -utf8output
     if ($LASTEXITCODE -ne 0) { throw "Windows package exited with $LASTEXITCODE" }
     $exe = Join-Path $archive 'Windows\project_1_TLOU.exe'
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected packaged executable missing at $exe" }
-    Write-Host "Packaged executable at $exe"
+    Write-Host "Development test only. Launch $exe with -Project2090UseIntroPreview."
 } else {
     $defaults = [ordered]@{
         'Project2090.Batch4.FrontEndSmoke'    = 'Lvl_2090_MainMenu'

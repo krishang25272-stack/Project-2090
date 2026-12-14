@@ -1,6 +1,8 @@
 #if WITH_DEV_AUTOMATION_TESTS
 
 #include "Engine/Engine.h"
+#include "Components/SkeletalMeshComponent.h"
+#include "Engine/SkeletalMesh.h"
 #include "Engine/World.h"
 #include "Project2090RenderSample.h"
 #include "EngineUtils.h"
@@ -34,6 +36,7 @@ bool FProject2090CampaignTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	const bool bCheckSlot = UGameplayStatics::HasOption(Mission->OptionsString, TEXT("Campaign2090"));
+	const bool bProductionCheck = FParse::Param(FCommandLine::Get(), TEXT("Project2090ProductionCheck"));
 	TestEqual(TEXT("Depths opens on the briefing"), Controller->GetProjectMenu(), EMenu::Introduction);
 	TestEqual(TEXT("The connected chapters have seven objectives"), Mission->GetObjectiveCount(), 7);
 	TestTrue(TEXT("Start underground"), Controller->ChooseMenuAction(EChoice::Continue));
@@ -47,6 +50,16 @@ bool FProject2090CampaignTest::RunTest(const FString& Parameters)
 			if (!HasAnyErrors() && TestTrue(TEXT("Campaign world is still active"),
 				Mission.IsValid() && Controller.IsValid() && IsValid(Controller->GetPawn())))
 			{
+				if (bProductionCheck)
+				{
+					const auto* Player = Cast<Aproject_1_TLOUCharacter>(Controller->GetPawn());
+					const auto* Visual = Player ? Player->GetProtagonistVisual() : nullptr;
+					const auto* Mesh = Visual ? Visual->GetSkeletalMeshAsset() : nullptr;
+					if (!TestTrue(TEXT("Quantum remains the visible character through recovery and the signal hall"),
+						Mesh && Mesh->GetPathName() == TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter.SKM_QuantumCharacter")
+						&& Visual->IsVisible() && !Player->GetMesh()->IsVisible()
+						&& Visual->LeaderPoseComponent.Get() == Player->GetMesh())) { return true; }
+				}
 				Check();
 			}
 			return true;

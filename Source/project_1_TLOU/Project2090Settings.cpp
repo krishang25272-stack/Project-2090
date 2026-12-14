@@ -9,7 +9,7 @@
 #include "Kismet/KismetSystemLibrary.h"
 #include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
-#include "Misc/CommandLine.h"
+#include "Project2090Route.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Project2090Infected.h"
 #include "Project2090Mission.h"
@@ -29,7 +29,7 @@ namespace Project2090Settings
 
 		const TCHAR* PreferenceSlot()
 		{
-			return FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+			return Project2090Route::IsPreview()
 				? TEXT("Project2090PreviewSettings_v1") : TEXT("Project2090Settings_v1");
 		}
 

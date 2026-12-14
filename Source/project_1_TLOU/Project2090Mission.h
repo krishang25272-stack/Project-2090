@@ -127,6 +127,9 @@ private:
 	int32 CheckpointProgress = 0;
 	bool bRecordedStart = false;
 	bool bRestartPending = false;
+
+protected:
+	bool bContentError = false;
 };
 
 UCLASS()

@@ -7,7 +7,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/PackageName.h"
-#include "Misc/CommandLine.h"
+#include "Project2090Route.h"
 #include "Project2090Mission.h"
 #include "Project2090Settings.h"
 #include "Project2090CombatComponent.h"
@@ -25,9 +25,7 @@
 namespace
 {
 	const FName MainMenuMap(TEXT("/Game/Project2090/Generated/Lvl_2090_MainMenu"));
-	const FName IntroPreviewMap(TEXT("/Game/Project2090/Generated/Lvl_2090_Intro"));
-	const FName DepthsMap(TEXT("/Game/Project2090/Generated/Lvl_2090_Depths"));
-	const FName CityMap(TEXT("/Game/Project2090/Generated/Lvl_01_AbandonedCity_Playable"));
+	const FName DepthsMap(Project2090Route::Depths);
 }
 
 AProject2090FrontEndMode::AProject2090FrontEndMode()
@@ -72,15 +70,14 @@ bool Aproject_1_TLOUPlayerController::ChooseMenuAction(EProject2090MenuChoice Ch
 	case EProject2090MenuChoice::Play:
 		if (ProjectMenu == EProject2090Menu::Main)
 		{
-			const bool bCityReady = !FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
-				&& FPackageName::DoesPackageExist(CityMap.ToString());
+			if (!Project2090Route::MissingContent().IsEmpty()) { return false; }
 			Project2090Audio::UI(this, TEXT("UI_Menu"), true);
-			UGameplayStatics::OpenLevel(this, bCityReady ? CityMap : IntroPreviewMap, true, TEXT("Campaign2090"));
+			UGameplayStatics::OpenLevel(this, FName(Project2090Route::FirstChapter()), true, TEXT("Campaign2090"));
 			return true;
 		}
 		break;
 	case EProject2090MenuChoice::Load:
-		if (ProjectMenu == EProject2090Menu::Main)
+		if (ProjectMenu == EProject2090Menu::Main && Project2090Route::MissingContent().IsEmpty())
 		{
 			if (const auto* Save = UProject2090Progress::Read())
 			{
@@ -143,7 +140,7 @@ bool Aproject_1_TLOUPlayerController::ChooseMenuAction(EProject2090MenuChoice Ch
 		break;
 	case EProject2090MenuChoice::MainMenu:
 		if (ProjectMenu == EProject2090Menu::Pause || ProjectMenu == EProject2090Menu::Descent
-			|| ProjectMenu == EProject2090Menu::Completion)
+			|| ProjectMenu == EProject2090Menu::Completion || ProjectMenu == EProject2090Menu::ContentError)
 		{
 			SetProjectMenu(EProject2090Menu::None);
 			Project2090Audio::UI(this, TEXT("UI_Menu"), true);
@@ -205,7 +202,17 @@ void Aproject_1_TLOUPlayerController::SetProjectMenu(EProject2090Menu NewMenu)
 	const bool bHasDepths = !bDescent || FPackageName::DoesPackageExist(DepthsMap.ToString());
 	FString Title = TEXT("Paused");
 	FString Story;
-	if (bMain) { Title = TEXT("PROJECT 2090"); }
+	if (bMain)
+	{
+		Title = TEXT("PROJECT 2090");
+		Story = Project2090Route::MissingContent();
+		if (!Story.IsEmpty()) { UE_LOG(LogTemp, Error, TEXT("%s"), *Story); }
+	}
+	if (NewMenu == EProject2090Menu::ContentError)
+	{
+		Title = TEXT("Campaign unavailable");
+		Story = TEXT("The Quantum character or mission layout could not be loaded. Check the installed campaign content.");
+	}
 	if (bSettings) { Title = TEXT("Settings"); }
 	if (bIntro && Route)
 	{
@@ -280,11 +287,11 @@ void Aproject_1_TLOUPlayerController::SetProjectMenu(EProject2090Menu NewMenu)
 	};
 	if (bMain)
 	{
-		if (UProject2090Progress::Read())
+		if (Story.IsEmpty() && UProject2090Progress::Read())
 		{
 			Button(FText::FromString(TEXT("Continue")), EProject2090MenuChoice::Load);
 		}
-		Button(FText::FromString(TEXT("New Game")), EProject2090MenuChoice::Play);
+		if (Story.IsEmpty()) { Button(FText::FromString(TEXT("New Game")), EProject2090MenuChoice::Play); }
 		Button(FText::FromString(TEXT("Settings")), EProject2090MenuChoice::Settings);
 		Button(NSLOCTEXT("Project2090", "Quit", "Quit"), EProject2090MenuChoice::Quit);
 	}
@@ -293,7 +300,7 @@ void Aproject_1_TLOUPlayerController::SetProjectMenu(EProject2090Menu NewMenu)
 		Project2090Settings::AddControls(this, Content);
 		Button(FText::FromString(TEXT("Back")), EProject2090MenuChoice::Back);
 	}
-	else if (bDescent || bComplete)
+	else if (bDescent || bComplete || NewMenu == EProject2090Menu::ContentError)
 	{
 		if (bDescent && bHasDepths)
 		{

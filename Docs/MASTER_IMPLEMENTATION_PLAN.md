@@ -1,10 +1,66 @@
 # Project 2090 implementation record
 
+## Production environment restoration, 14 December 2026
+
+**Use the original workspace for the current campaign.** The older P90 executable paths and performance numbers in the historical record belong to the rejected short preview. They do not represent the restored city. Do not distribute or use those archives for playtesting the production route.
+
+### Launch the restored route
+
+1. Open `.\project_1_TLOU.uproject` in Unreal Engine 5.8.4. The editor and game startup maps are both `/Game/Project2090/Generated/Lvl_2090_MainMenu`. If a previously open level is restored, open this menu map from the Content Browser.
+2. Use Play > Standalone Game and select **New Game**. Do not supply the preview switch. Continue resumes an existing valid checkpoint, so choose New Game to check the city. The briefing should say **01 The Forgotten City**. The game log must identify `Lvl_01_AbandonedCity_Playable`, a visible Quantum mesh and five objectives.
+3. Continue from the briefing. Follow the objective marker through the checkpoint and relay discovery. Press E at the relay, complete the encounter, reach evacuation and select **Enter the metro**. The game loads `Lvl_2090_Depths`. The mask, power bay, platform and lift lead to the signal hall, archive, final transmission and completion screen. See the [manual checklist](#essential) for controls and remaining human checks.
+4. A direct game launch from PowerShell also works with the compiled editor target.
+
+```powershell
+& '%USERPROFILE%\Epic Games\UE_5.8\Engine\Binaries\Win64\UnrealEditor.exe' '.\project_1_TLOU.uproject' -game -windowed
+```
+
+### Original bindings
+
+No manual binding was required on this machine for the editor game tests. Keep the original city, imported content and external packages installed locally. Source control alone cannot restore them. No binary level, mesh, material, lighting or navigation asset was edited. Production uses Unreal's native package references. Local test packaging does not establish redistribution rights.
+
+- **City.** The project-owned map is `/Game/Project2090/Generated/Lvl_01_AbandonedCity_Playable`. Its World Settings > GameMode Override is Project2090IntroGameMode. Preserve its existing Project2090IntroLayout, tagged start, navigation, levels, lighting and atmosphere. If another workspace is missing the project-owned map, restore the exact local map and its dependencies first. Never install a second layout over a working one.
+- **Navigation.** With the city open, select the existing Project2090IntroLayout in the Outliner. Use Details > Project 2090 > Setup > Validate City Navigation. If the five mission actors are actually missing, use Install City Mission on that existing layout in the project-owned city copy. Rebuild paths only when needed, validate all landmarks, then save the project-owned map. Do not resave shared vendor levels.
+- **Character.** The intended male mesh is `/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter.SKM_QuantumCharacter`. Restore the existing licensed package and its dependencies at that path if absent. The game resolves it for both chapters' game modes and respawns. In `/Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter` the matching optional default is Class Defaults > Project 2090 > Appearance > Protagonist Mesh. If correcting a stale default, select SKM_QuantumCharacter and compile. Keep the existing Mesh component and its Anim Blueprint as the hidden animation driver. The visible ProtagonistVisual follows its pose.
+- **Saves.** New Game and Continue both check required campaign packages. Legacy preview-city saves are ignored and left in place until New Game writes progress. Valid underground saves remain compatible. Preferences remain in their separate slot. The preview flag is disabled in Shipping. The development-only fixture is reached with `-Project2090UseIntroPreview` in a checkout containing the preview level. Its saves and preferences use their own slots.
+
+### Current verification
+
+The root Win64 Development Editor target compiled. The first city test found that the automation still held the previous objective after the relay completed synchronously. After the test began reading the current objective on each visit, both production checks passed. The original city, mission actors and baked navigation were kept in place.
+
+- `Saved/ProductionCheck-20261214-192212511/City.log` verifies the default menu, actual New Game destination, five objectives, visible Quantum pose binding on spawn and retry, seven connected navigation landmarks, checkpoint save, relay, encounter completion, evacuation and travel into Depths with Quantum.
+- `Saved/ProductionCheck-20261214-192212511/Depths.log` verifies the visible character across the underground and signal hall, mask, recovery, meter, three saved checkpoints, transmission, ending and menu return. Checks used an isolated user directory with no preview switch. These two cases use simulated gameplay, reposition the pawn and force encounter completion. The editor checks used NullRHI with sound off.
+- To verify after future changes run `Scripts\Production2090.ps1 TestEditor` from the project directory. Use `-Chapter City` or `-Chapter Depths` to narrow the test. For a production archive use `Scripts\Production2090.ps1 Package -Configuration Development` and then `Scripts\Production2090.ps1 CheckPackage -ArchiveName <production folder name>`. The optional `-Render` switch on tests saves local gameplay captures. Run these scripts in PowerShell with the installed toolchain and licensed content available.
+- Production packaging requires the original map and Quantum. It checks the archived content manifest and rejects preview or mission-test maps. `Scripts/Verify2090.ps1` is now a development fixture only. It cannot produce a Shipping archive.
+
+### Files changed for restoration
+
+Source files are relative to Source/project_1_TLOU.
+
+| File | Change |
+| --- | --- |
+| Config/DefaultEngine.ini | Opens the campaign menu in the editor. Original rendering configuration kept. |
+| Config/DefaultGame.ini | Explicitly cooks the real city with the menu and Depths. Removes the broad Generated folder cook. |
+| Scripts/Production2090.ps1 | Checks local prerequisites, launches isolated production tests and builds and verifies local Windows archives. |
+| Scripts/Verify2090.ps1 | Restricts the disposable preview to development and separates its map list. |
+| Project2090Route.h | Centralizes content paths, development opt-in and installed package checks. |
+| project_1_TLOU.cpp | Selects Quantum and runtime dependencies for native cooking. Excludes the test maps. |
+| project_1_TLOUPlayerController.h and .cpp | Routes startup and Continue, presents missing content errors and supports returning to the menu. |
+| project_1_TLOUCharacter.cpp | Resolves Quantum on each campaign pawn and keeps the animation driver hidden. |
+| Project2090Mission.h and .cpp | Checks the active character and mission layout before overwriting progress. |
+| Project2090Campaign.cpp and Project2090Settings.cpp | Isolate preview progress and preferences from production sessions. |
+| Project2090Scenery.cpp | Leaves the original streets and foliage intact. Adds nonblocking notices at mission anchors. |
+| Tests/Project2090ProductionTest.cpp | Checks real map travel, navigation, pawn binding, checkpoint, relay and evacuation by objective ID. |
+| Tests/Project2090CampaignTest.cpp | Checks Quantum throughout later objectives and recovery in production checks. |
+| Docs/MASTER_IMPLEMENTATION_PLAN.md | Records restored launch steps, evidence, changes and outstanding checks. |
+
+## Historical prototype work
+
 ## Baseline and current milestone
 
 On 14 December 2026 the starting point was main at cc7237dd71afc7602b9bd88207468c27406a78fd, identical to origin/main. No tracked changes. Git LFS 3.7.1 tracks umap and uasset. Engine association 5.8 resolves to UE 5.8.4 CL 58902052 under %USERPROFILE%\Epic Games\UE_5.8. Build.bat, UnrealEditor-Cmd.exe and RunUAT.bat exist. The working project is C:\GameDev\project_1_TLOU.
 
-See [delivery and verification](#delivery-and-verification) for the current state. The baseline findings and earlier checkpoints below are historical. The implementation uses the three named chapters and compact ending from the directive, within the restrictions in AGENTS.md and Docs/GAME_DESIGN.md.
+See [production environment restoration](#production-environment-restoration-14-december-2026) for the current state. The baseline findings and earlier checkpoints below are historical. The implementation uses the three named chapters and compact ending from the directive, within the restrictions in AGENTS.md and Docs/GAME_DESIGN.md.
 
 ## Baseline findings
 
@@ -48,7 +104,7 @@ The isolated editor compiled in UE 5.8.4. The first Generate run produced Lvl_20
 
 ### Essential
 
-1. Open the Windows Shipping executable listed in the delivery section, use Development for logs and profiling, or use Unreal Editor 5.8.4, Content Browser > Project2090 > Generated > Lvl_2090_MainMenu, then Play > Standalone Game. A direct map play has no campaign disk saves. New Game starts a fresh slot. The isolated project uses the animated template mannequin and the short city preview. The local editor uses the installed city and optional Quantum visual where available. Confirm asset permissions before using local collections.
+1. Use the current production launch instructions above. Check for the original environment and Quantum at the checkpoint, retry, metro entry and signal hall. Direct map play has no campaign disk saves. New Game starts a fresh slot.
 2. Before judging the mix, confirm Windows Settings > System > Sound > Output plays its Test sound through the intended device. Check for an application holding it exclusively and relaunch the game. In the Development log verify that InitializeHardware succeeds and there is no StartRunningNullDevice fallback. From Settings try master, environment and gameplay levels separately, adjust look sensitivity, subtitles and camera feedback, then choose Windowed or Fullscreen to enable resolution changes. Choose 1920 by 1080 if available, select High and choose Apply display and graphics. Borderless uses the desktop size. Reopen the menu after quitting to verify persistence.
 3. Start The Forgotten City. Use WASD, mouse, Shift, Ctrl, Space, E at prompts, and Tab for pause. Inspect slow turns, reversals, curb contact, landing, both hands and all three preset switches. At the first checkpoint go back to Main Menu, quit and launch again. Continue should resume at the relay discovery objective. Activate the relay, complete the encounter and reach the metro sign. Choose Enter the metro.
 4. In Beneath the Surface use E at MASK, turn into the POWER bay and operate GRID. Confirm that the meter rises in teal mist and drains in clear air. Try a failure, press Enter, then repeat the bay and platform. No mask pickup should be required again. Inspect creature movement, cloak cues, final floor contact, audio balance, spatial falloff and pause/resume. Use LIFT for the filter and chapter transition.
@@ -96,7 +152,7 @@ All source paths below are relative to Source/project_1_TLOU. The first-party as
 | Tests/Project2090RenderSample.h | Opt-in viewport, frame and interval samples plus screenshots across all three chapters. |
 | Docs/MASTER_IMPLEMENTATION_PLAN.md | Baseline, checkpoints, evidence, manual checklist and remaining work. |
 
-## Delivery and verification
+## Historical prototype delivery and verification
 
 ### Windows launch and remaining work
 
