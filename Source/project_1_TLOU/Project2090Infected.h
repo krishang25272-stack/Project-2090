@@ -157,6 +157,7 @@ public:
 	FProject2090InfectedDefeated OnDefeated;
 
 	UProject2090HealthComponent* GetHealthComponent() const { return HealthComponent; }
+	void RefreshAudioVolumes();
 
 protected:
 	virtual void PostInitializeComponents() override;

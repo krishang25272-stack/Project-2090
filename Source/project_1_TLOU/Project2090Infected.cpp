@@ -780,7 +780,8 @@ void AProject2090Infected::SetInvisible(bool bNewInvisible)
 		{
 			CloakAudio->SetSound(ActiveCloakLoop);
 			CloakAudio->SetPitchMultiplier(CreatureAudio.RandomPitch());
-			CloakAudio->FadeIn(0.20f, CreatureAudio.Volume);
+			RefreshAudioVolumes();
+			CloakAudio->FadeIn(0.20f, 1.0f);
 		}
 	}
 	else
@@ -826,12 +827,25 @@ void AProject2090Infected::InitializeCreatureAudio()
 	if (Presence)
 	{
 		PresenceAudio = UGameplayStatics::SpawnSoundAttached(Presence, GetRootComponent(), NAME_None, FVector::ZeroVector,
-			EAttachLocation::KeepRelativeOffset, true, CreatureAudio.Volume * 0.66f, CreatureAudio.RandomPitch());
+			EAttachLocation::KeepRelativeOffset, true, CreatureAudio.Volume * 0.66f * Project2090Audio::GameplayGain(Presence),
+			CreatureAudio.RandomPitch());
 	}
 	LastCreatureAudioLocation = GetActorLocation();
 	if (ActiveMovementSound)
 	{
 		GetWorldTimerManager().SetTimer(CreatureStepTimer, this, &AProject2090Infected::UpdateCreatureSteps, 0.095f, true);
+	}
+}
+
+void AProject2090Infected::RefreshAudioVolumes()
+{
+	if (ActiveCloakLoop)
+	{
+		CloakAudio->SetVolumeMultiplier(CreatureAudio.Volume * Project2090Audio::GameplayGain(ActiveCloakLoop));
+	}
+	if (IsValid(PresenceAudio))
+	{
+		PresenceAudio->SetVolumeMultiplier(CreatureAudio.Volume * 0.66f * Project2090Audio::GameplayGain(PresenceAudio->Sound));
 	}
 }
 

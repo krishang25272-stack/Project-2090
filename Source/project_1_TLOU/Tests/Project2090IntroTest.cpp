@@ -14,6 +14,7 @@
 #include "Misc/AutomationTest.h"
 #include "Misc/CommandLine.h"
 #include "Misc/Paths.h"
+#include "Misc/PackageName.h"
 #include "Project2090EquipmentAnimation.h"
 #include "Project2090HealthComponent.h"
 #include "Project2090Mission.h"
@@ -74,7 +75,13 @@ bool FProject2090IntroTest::RunTest(const FString& Parameters)
 		Cast<UProject2090EquipmentAnimation>(Player->GetMesh()->GetPostProcessInstance()));
 	const USkeletalMeshComponent* Visual = Player->GetProtagonistVisual();
 	const USkeletalMesh* DressedMesh = Visual ? Visual->GetSkeletalMeshAsset() : nullptr;
-	if (TestNotNull(TEXT("The dressed protagonist has an active visual mesh"), DressedMesh))
+	if (!FPackageName::DoesPackageExist(TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter")))
+	{
+		TestTrue(TEXT("The template driver remains visible and animated without the optional outfit"),
+			!DressedMesh && Player->GetMesh()->IsVisible() && Player->GetMesh()->GetSkeletalMeshAsset()
+			&& Player->GetMesh()->GetAnimInstance());
+	}
+	else if (TestNotNull(TEXT("The dressed protagonist has an active visual mesh"), DressedMesh))
 	{
 		TestEqual(TEXT("The assembled Quantum preset is selected"), DressedMesh->GetFName(), FName(TEXT("SKM_QuantumCharacter")));
 		TestTrue(TEXT("The visible mesh follows the existing locomotion instance"), Visual->IsVisible()
@@ -201,8 +208,9 @@ bool FProject2090IntroTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("Restart restores checkpoint progress"), Mission->GetCompletedObjectives(), 1);
 		const auto* Respawned = Cast<Aproject_1_TLOUCharacter>(Controller->GetPawn());
-		TestTrue(TEXT("Checkpoint retry restores the protagonist appearance"), Respawned && DressedMesh
-			&& Respawned->GetProtagonistVisual()->GetSkeletalMeshAsset() == DressedMesh);
+		TestTrue(TEXT("Checkpoint retry restores the protagonist appearance"), Respawned && (DressedMesh
+			? Respawned->GetProtagonistVisual()->GetSkeletalMeshAsset() == DressedMesh
+			: Respawned->GetMesh()->IsVisible() && Respawned->GetMesh()->GetAnimInstance()));
 		TestTrue(TEXT("Restart restores full health at the checkpoint"), Respawned
 			&& Respawned->GetHealthComponent()->GetHealth() == 100.0f
 			&& FMath::Abs(Respawned->GetActorLocation().X + 1745.0) < 25.0);

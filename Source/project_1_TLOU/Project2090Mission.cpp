@@ -25,13 +25,22 @@ void AProject2090IntroGameMode::StartPlay()
 		if (Ambience)
 		{
 			Ambience->bIsUISound = false;
-			Ambience->FadeIn(1.65f, AtmosphereAudio.Volume);
+			RefreshAtmosphereVolume();
+			Ambience->FadeIn(1.65f, 1.f);
 		}
 	}
 	ScheduleCreak();
 	if (auto* Controller = Cast<Aproject_1_TLOUPlayerController>(GetWorld()->GetFirstPlayerController()))
 	{
 		Controller->ShowIntroduction();
+	}
+}
+
+void AProject2090IntroGameMode::RefreshAtmosphereVolume()
+{
+	if (Ambience)
+	{
+		Ambience->SetVolumeMultiplier(AtmosphereAudio.Volume * Project2090Audio::EnvironmentGain(Ambience->Sound));
 	}
 }
 

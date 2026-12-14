@@ -4,7 +4,7 @@
 #include "Components/StaticMeshComponent.h"
 #include "Engine/StaticMesh.h"
 #include "Engine/World.h"
-#include "Kismet/GameplayStatics.h"
+#include "Project2090Audio.h"
 #include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
 #include "UObject/ConstructorHelpers.h"
@@ -58,10 +58,7 @@ AProject2090ImpactEffect* AProject2090ImpactEffect::SpawnImpact(UObject* WorldCo
 		Effect->bEnvironment = bEnvironment;
 		Effect->FinishSpawning(Transform);
 	}
-	if (SurfaceSound)
-	{
-		UGameplayStatics::PlaySoundAtLocation(WorldContext, SurfaceSound, Origin);
-	}
+	Project2090Audio::At(WorldContext, SurfaceSound, Origin);
 	return IsValid(Effect) ? Effect : nullptr;
 }
 

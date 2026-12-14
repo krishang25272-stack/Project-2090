@@ -121,6 +121,8 @@ public:
 	UPROPERTY(EditDefaultsOnly, Category="Mission|Audio", meta=(ClampMin="1", Units="s"))
 	FVector2D CreakInterval = FVector2D(11.0, 29.0);
 
+	void RefreshAtmosphereVolume();
+
 	const UAudioComponent* GetAmbienceComponent() const { return Ambience; }
 
 protected:

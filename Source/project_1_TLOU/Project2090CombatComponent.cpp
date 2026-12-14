@@ -55,7 +55,12 @@ void UProject2090CombatComponent::BeginPlay()
 	for (auto& Entry : WeaponSettings)
 	{
 		auto& Sounds = Entry.Value;
-		if (!Sounds.PrimarySound) { Sounds.PrimarySound = Project2090Audio::Sound(TEXT("FX_Action")); }
+		if (!Sounds.PrimarySound)
+		{
+			const TCHAR* Cue = Entry.Key == EProject2090WeaponClass::AssaultRifle ? TEXT("FX_ActionA")
+				: Entry.Key == EProject2090WeaponClass::Shotgun ? TEXT("FX_ActionB") : TEXT("FX_ActionC");
+			Sounds.PrimarySound = Project2090Audio::Sound(Cue, TEXT("FX_Action"));
+		}
 		if (!Sounds.ReloadSound) { Sounds.ReloadSound = Project2090Audio::Sound(TEXT("FX_Reload")); }
 		if (!Sounds.EmptySound) { Sounds.EmptySound = Project2090Audio::Sound(TEXT("FX_Empty")); }
 		FWeaponState& State = WeaponStates.Add(Entry.Key);

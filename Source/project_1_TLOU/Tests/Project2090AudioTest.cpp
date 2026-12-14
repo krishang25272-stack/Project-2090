@@ -14,6 +14,35 @@
 #include "Tests/AutomationCommon.h"
 #include "project_1_TLOUPlayerController.h"
 
+IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProject2090AudioVariantsTest, "Project2090.Audio.Variants",
+	EAutomationTestFlags::ClientContext | EAutomationTestFlags::EditorContext
+	| EAutomationTestFlags::CommandletContext | EAutomationTestFlags::ProductFilter)
+
+bool FProject2090AudioVariantsTest::RunTest(const FString& Parameters)
+{
+	FProject2090AudioVariants Variants;
+	TestNull(TEXT("Absent optional recordings stay silent"), Variants.Next());
+	USoundWave* First = NewObject<USoundWave>();
+	Variants.Load(TEXT("Step_Walk"), First);
+	TestTrue(TEXT("Explicit Blueprint assignment wins"), Variants.Next() == First && Variants.Next() == First);
+	Variants.Takes.Add(NewObject<USoundWave>());
+	Variants.Takes.Add(NewObject<USoundWave>());
+	USoundBase* Last = Variants.Next();
+	for (int32 Index = 0; Index < 128; ++Index)
+	{
+		USoundBase* Next = Variants.Next();
+		if (!TestTrue(TEXT("With alternatives, adjacent steps use different takes"), Next && Next != Last))
+		{
+			return false;
+		}
+		Last = Next;
+	}
+	TestTrue(TEXT("Missing optional cues fall back to the original"),
+		Project2090Audio::Sound(TEXT("AbsentOptionalTestCue"), TEXT("UI_Menu")) == Project2090Audio::Sound(TEXT("UI_Menu"))
+		&& Project2090Audio::Sound(TEXT("UI_Menu")) != nullptr);
+	return true;
+}
+
 IMPLEMENT_SIMPLE_AUTOMATION_TEST(FProject2090AudioTest, "Project2090.Audio.Smoke",
 	EAutomationTestFlags::ClientContext | EAutomationTestFlags::ProductFilter)
 
@@ -36,13 +65,34 @@ bool FProject2090AudioTest::RunTest(const FString& Parameters)
 		TestTrue(FString::Printf(TEXT("%s is a looping wave with shared voice limits"), Name),
 			Wave && Wave->bLooping && Wave->Duration > 5.0f && !Wave->ConcurrencySet.IsEmpty());
 	}
-	const TCHAR* Spatial[] = { TEXT("Step_Walk"), TEXT("Step_Sprint"), TEXT("Step_Crouch"), TEXT("Step_Land"),
-		TEXT("Creature1_Step"), TEXT("Creature2_Step"), TEXT("Creature3_Step"), TEXT("FX_HeavyWorld"), TEXT("World_CreakA") };
+	const TCHAR* Spatial[] = { TEXT("Creature1_Step"), TEXT("Creature2_Step"), TEXT("Creature3_Step"), TEXT("FX_HeavyWorld"), TEXT("World_CreakA") };
 	for (const TCHAR* Name : Spatial)
 	{
 		const auto* Wave = Cast<USoundWave>(Project2090Audio::Sound(Name));
 		TestTrue(FString::Printf(TEXT("%s is a spatial one-shot"), Name),
 			Wave && !Wave->bLooping && Wave->AttenuationSettings && !Wave->ConcurrencySet.IsEmpty());
+	}
+	TArray<FName> FootstepNames;
+	const TCHAR* Movement[] = { TEXT("Step_Walk"), TEXT("Step_Sprint"), TEXT("Step_Crouch"), TEXT("Step_Land"),
+		TEXT("Step_Run"), TEXT("Step_Cloth"), TEXT("Step_Jump") };
+	for (int32 Index = 0; Index < UE_ARRAY_COUNT(Movement); ++Index)
+	{
+		FProject2090AudioVariants Variants;
+		Variants.Load(Movement[Index]);
+		if (Index < 4)
+		{
+			TestFalse(FString::Printf(TEXT("%s has a fallback"), Movement[Index]), Variants.Takes.IsEmpty());
+		}
+		for (USoundBase* Take : Variants.Takes)
+		{
+			const auto* Wave = Cast<USoundWave>(Take);
+			TestTrue(FString::Printf(TEXT("%s is a spatial one-shot"), *Take->GetName()),
+				Wave && !Wave->bLooping && Wave->AttenuationSettings && !Wave->ConcurrencySet.IsEmpty());
+			if (Index == 0 || Index == 4)
+			{
+				FootstepNames.Add(Take->GetFName());
+			}
+		}
 	}
 	TestTrue(TEXT("Continue closes the briefing"), Controller->ChooseMenuAction(EProject2090MenuChoice::Continue));
 	TestTrue(TEXT("City ambience has started"), Mission->GetAmbienceComponent() && Mission->GetAmbienceComponent()->IsPlaying());
@@ -71,16 +121,17 @@ bool FProject2090AudioTest::RunTest(const FString& Parameters)
 		TEXT("Creature3_Presence"), TEXT("Step_Walk") };
 	const TArray<FName> Names(Expected, UE_ARRAY_COUNT(Expected));
 	Controller->InputKey(FInputKeyEventArgs::CreateSimulated(EKeys::W, IE_Pressed, 1.0f));
-	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Seen, Deadline, Device, Names, Controller, Creatures]
+	ADD_LATENT_AUTOMATION_COMMAND(FFunctionLatentCommand([this, Seen, Deadline, Device, Names, FootstepNames, Controller, Creatures]
 	{
-		FAudioThread::RunCommandOnAudioThread([Seen, Device, Names]
+		FAudioThread::RunCommandOnAudioThread([Seen, Device, Names, FootstepNames]
 		{
 			uint32 Bits = Seen->Load();
 			for (const FActiveSound* Active : Device->GetActiveSounds())
 			{
 				if (const USoundBase* Cue = Active->GetSound())
 				{
-					const int32 Index = Names.IndexOfByKey(Cue->GetFName());
+					const FName Name = Cue->GetFName();
+					const int32 Index = FootstepNames.Contains(Name) ? Names.Num() - 1 : Names.IndexOfByKey(Name);
 					if (Index != INDEX_NONE)
 					{
 						Bits |= 1u << Index;

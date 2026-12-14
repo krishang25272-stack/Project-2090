@@ -27,3 +27,7 @@ Fixed the obsolete editor simple map and made the local outfit optional. Tests/P
 - M2 partial. Project2090EquipmentAnimation.cpp now interpolates reversals through zero, scales short strides, eases foot lift and fades when airborne. Authored idle advances with time and blends with movement. The original standing, walk, sprint, jump and landing graph remains. Need an in-place non-additive crouch idle and walk pair on SK_Mannequin and a visual check.
 - M3 partial. Project2090Infected.cpp/.h now keep the authored terminal pose, try the alternate clip and validate walkable supports. Eleven probes ease alignment before actor tick stops. Project2090InfectedAppearance.cpp adjusts shell and growth seating. Check slopes and unsupported ledges manually.
 - Next up are optional recorded sound overrides and the first-party city dressing. M4–16 still in progress or pending.
+
+## M4 partial
+
+Project2090Audio, Character, CombatComponent, Infected and ImpactEffect now support lower placeholder levels, separate environment and gameplay gain, optional recorded takes with no adjacent repeat if multiple takes exist, clothing, jump and three distinct cue slots. Mission applies gain to the ambience bed. Tests/Project2090AudioTest.cpp adds the variant check. The 29 synthesized waves remain fallback only. No new recordings or listening verification. M5 city dressing is next.

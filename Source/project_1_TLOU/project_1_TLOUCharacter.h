@@ -103,6 +103,7 @@ protected:
 	virtual void UnPossessed() override;
 	virtual bool CanJumpInternal_Implementation() const override;
 	virtual void OnMovementModeChanged(EMovementMode PreviousMovementMode, uint8 PreviousCustomMode) override;
+	virtual void OnJumped_Implementation() override;
 	virtual void Landed(const FHitResult& Hit) override;
 	virtual void OnStartCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
 	virtual void OnEndCrouch(float HalfHeightAdjust, float ScaledHalfHeightAdjust) override;
@@ -263,11 +264,33 @@ private:
 	UPROPERTY(EditDefaultsOnly, Category="Project 2090|Audio")
 	TMap<TEnumAsByte<EPhysicalSurface>, TObjectPtr<USoundBase>> FootstepSurfaces;
 
+	UPROPERTY(Transient)
+	FProject2090AudioVariants WalkTakes;
+
+	UPROPERTY(Transient)
+	FProject2090AudioVariants RunTakes;
+
+	UPROPERTY(Transient)
+	FProject2090AudioVariants SprintTakes;
+
+	UPROPERTY(Transient)
+	FProject2090AudioVariants CrouchTakes;
+
+	UPROPERTY(Transient)
+	FProject2090AudioVariants LandingTakes;
+
+	UPROPERTY(Transient)
+	FProject2090AudioVariants JumpTakes;
+
+	UPROPERTY(Transient)
+	FProject2090AudioVariants ClothTakes;
+
 	UPROPERTY(EditDefaultsOnly, Category="Project 2090|Audio", meta=(ClampMin="25"))
 	float FootstepSpacing = 145.0f;
 
 	double FootstepTravel = 0.0;
 	double NextFootstepAudio = 0.0;
+	double NextClothAudio = 0.0;
 	double NextStaggerAudio = 0.0;
 	FVector LastFootstepLocation = FVector::ZeroVector;
 

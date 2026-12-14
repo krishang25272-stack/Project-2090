@@ -27,6 +27,7 @@
 #include "Project2090Infected.h"
 #include "Project2090Mission.h"
 #include "Sound/SoundBase.h"
+#include "Misc/PackageName.h"
 #include "Project2090TestTarget.h"
 #include "UObject/ConstructorHelpers.h"
 #include "project_1_TLOU.h"
@@ -138,9 +139,13 @@ Aproject_1_TLOUCharacter::Aproject_1_TLOUCharacter()
 	ProtagonistVisual->SetupAttachment(GetMesh());
 	ProtagonistVisual->SetCollisionProfileName(TEXT("NoCollision"));
 	ProtagonistVisual->SetCanEverAffectNavigation(false);
-	static ConstructorHelpers::FObjectFinder<USkeletalMesh> DressedProtagonist(
-		TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter.SKM_QuantumCharacter"));
-	ProtagonistMesh = DressedProtagonist.Object;
+	// The locally licensed outfit is optional in a clean checkout.
+	if (FPackageName::DoesPackageExist(TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter")))
+	{
+		static ConstructorHelpers::FObjectFinder<USkeletalMesh> DressedProtagonist(
+			TEXT("/Game/QuantumCharacter/Mesh/SKM_QuantumCharacter.SKM_QuantumCharacter"));
+		ProtagonistMesh = DressedProtagonist.Object;
+	}
 }
 
 void Aproject_1_TLOUCharacter::BeginPlay()
@@ -161,10 +166,13 @@ void Aproject_1_TLOUCharacter::BeginPlay()
 	RefreshMovementSettings();
 	RefreshEquipmentProp();
 	LastFootstepLocation = GetActorLocation();
-	if (!FootstepSound) { FootstepSound = Project2090Audio::Sound(TEXT("Step_Walk")); }
-	if (!SprintFootstepSound) { SprintFootstepSound = Project2090Audio::Sound(TEXT("Step_Sprint")); }
-	if (!CrouchFootstepSound) { CrouchFootstepSound = Project2090Audio::Sound(TEXT("Step_Crouch")); }
-	if (!LandingSound) { LandingSound = Project2090Audio::Sound(TEXT("Step_Land")); }
+	WalkTakes.Load(TEXT("Step_Walk"), FootstepSound);
+	RunTakes.Load(TEXT("Step_Run"), FootstepSound);
+	SprintTakes.Load(TEXT("Step_Sprint"), SprintFootstepSound);
+	CrouchTakes.Load(TEXT("Step_Crouch"), CrouchFootstepSound);
+	LandingTakes.Load(TEXT("Step_Land"), LandingSound);
+	JumpTakes.Load(TEXT("Step_Jump"));
+	ClothTakes.Load(TEXT("Step_Cloth"));
 	if (!StaggerSound) { StaggerSound = Project2090Audio::Sound(TEXT("FX_Stagger")); }
 	if (!GetMesh()->GetPostProcessInstance())
 	{
@@ -275,7 +283,7 @@ void Aproject_1_TLOUCharacter::UpdateFootsteps()
 	FootstepTravel = 0.0;
 	NextFootstepAudio = Now + MovementAudio.MinInterval;
 	const FVector Feet = Location - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
-	USoundBase* Sound = bIsCrouched ? CrouchFootstepSound.Get() : bSprinting ? SprintFootstepSound.Get() : FootstepSound.Get();
+	USoundBase* Sound = nullptr;
 	if (!FootstepSurfaces.IsEmpty())
 	{
 		FHitResult Floor;
@@ -288,8 +296,28 @@ void Aproject_1_TLOUCharacter::UpdateFootsteps()
 			Sound = SurfaceSound->Get();
 		}
 	}
+	if (!Sound)
+	{
+		const bool bRunning = GetVelocity().SizeSquared2D() > FMath::Square(AimWalkSpeed) && !RunTakes.Takes.IsEmpty();
+		Sound = bIsCrouched ? CrouchTakes.Next() : bSprinting ? SprintTakes.Next()
+			: bRunning ? RunTakes.Next() : WalkTakes.Next();
+	}
 	const float Volume = bIsCrouched ? 0.43f : bSprinting ? 0.92f : 0.75f;
 	Project2090Audio::At(this, Sound, Feet, MovementAudio.Volume * Volume, MovementAudio.RandomPitch());
+	if (!ClothTakes.Takes.IsEmpty() && Now >= NextClothAudio)
+	{
+		NextClothAudio = Now + FMath::FRandRange(1.2f, 2.7f);
+		Project2090Audio::At(this, ClothTakes.Next(), Location, MovementAudio.Volume * Volume * 0.28f, MovementAudio.RandomPitch());
+	}
+}
+
+void Aproject_1_TLOUCharacter::OnJumped_Implementation()
+{
+	Super::OnJumped_Implementation();
+	if (HealthComponent->IsAlive() && !JumpTakes.Takes.IsEmpty())
+	{
+		Project2090Audio::At(this, JumpTakes.Next(), GetActorLocation(), MovementAudio.Volume * 0.55f, MovementAudio.RandomPitch());
+	}
 }
 
 void Aproject_1_TLOUCharacter::Landed(const FHitResult& Hit)
@@ -301,7 +329,7 @@ void Aproject_1_TLOUCharacter::Landed(const FHitResult& Hit)
 		FootstepTravel = 0.0;
 		NextFootstepAudio = GetWorld()->GetTimeSeconds() + 0.23;
 		const float Strength = FMath::GetMappedRangeValueClamped(FVector2D(180, 900), FVector2D(0.35, 1.0), FallingSpeed);
-		Project2090Audio::At(this, LandingSound, Hit.ImpactPoint, MovementAudio.Volume * Strength, MovementAudio.RandomPitch());
+		Project2090Audio::At(this, LandingTakes.Next(), Hit.ImpactPoint, MovementAudio.Volume * Strength, MovementAudio.RandomPitch());
 	}
 }
 
