@@ -4,7 +4,7 @@
 
 On 14 December 2026 the starting point was main at cc7237dd71afc7602b9bd88207468c27406a78fd, identical to origin/main. No tracked changes. Git LFS 3.7.1 tracks umap and uasset. Engine association 5.8 resolves to UE 5.8.4 CL 58902052 under %USERPROFILE%\Epic Games\UE_5.8. Build.bat, UnrealEditor-Cmd.exe and RunUAT.bat exist. The working project is C:\GameDev\project_1_TLOU.
 
-M1 source and configuration audit complete. M2 movement is next. M3–16 pending. See AGENTS.md and Docs/GAME_DESIGN.md for constraints. The three named chapters and compact ending in the new directive govern this pass.
+See [delivery and verification](#delivery-and-verification) for the current state. The baseline findings and earlier checkpoints below are historical. The implementation uses the three named chapters and compact ending from the directive, within the restrictions in AGENTS.md and Docs/GAME_DESIGN.md.
 
 ## Baseline findings
 
@@ -22,15 +22,15 @@ Use scoped local commits. Never stage the untracked groups. Keep tool and packag
 
 ## M1–3 checkpoint
 
-Fixed the obsolete editor simple map and made the local outfit optional. Tests/Project2090IntroTest.cpp checks the animated template fallback only if the local package is absent. Scripts/Verify2090.ps1 Stage copied 802 tracked assets into Saved/P90. Build running there.
+Fixed the obsolete editor simple map and made the local outfit optional. Tests/Project2090IntroTest.cpp checks the animated template fallback only if the local package is absent. Scripts/Verify2090.ps1 Stage copied 802 tracked assets into Saved/P90. The isolated project subsequently received the two generated assets.
 
 - M2 partial. Project2090EquipmentAnimation.cpp now interpolates reversals through zero, scales short strides, eases foot lift and fades when airborne. Authored idle advances with time and blends with movement. The original standing, walk, sprint, jump and landing graph remains. Need an in-place non-additive crouch idle and walk pair on SK_Mannequin and a visual check.
 - M3 partial. Project2090Infected.cpp/.h now keep the authored terminal pose, try the alternate clip and validate walkable supports. Eleven probes ease alignment before actor tick stops. Project2090InfectedAppearance.cpp adjusts shell and growth seating. Check slopes and unsupported ledges manually.
-- Next up are optional recorded sound overrides and the first-party city dressing. M4–16 still in progress or pending.
+- Saved checkpoints at 3f18dc1 (audit), a288a84 (movement, creature and staging), 1de3ded (optional audio and outfit), and 3ab9b35 (campaign and settings).
 
 ## M4 partial
 
-Project2090Audio, Character, CombatComponent, Infected and ImpactEffect now support lower placeholder levels, separate environment and gameplay gain, optional recorded takes with no adjacent repeat if multiple takes exist, clothing, jump and three distinct cue slots. Mission applies gain to the ambience bed. Tests/Project2090AudioTest.cpp adds the variant check. The 29 synthesized waves remain fallback only. No new recordings or listening verification. M5 city dressing is next.
+Project2090Audio, Character, CombatComponent, Infected and ImpactEffect now support lower placeholder levels, separate environment and gameplay gain, optional recorded takes with no adjacent repeat if multiple takes exist, clothing, jump and three distinct cue slots. Mission applies gain to the ambience bed. Tests/Project2090AudioTest.cpp adds the variant check. The 29 synthesized waves remain fallback only. No new recordings or listening verification.
 
 ## M5–9 integration checkpoint
 
@@ -38,17 +38,17 @@ Project2090Audio, Character, CombatComponent, Infected and ImpactEffect now supp
 - M6–7 implemented in source. Project2090BuildDepthsCommandlet generates Lvl_2090_Depths and M_2090Weathered. It checks the seven zones, three checkpoints, four spawns and navigation. Project2090DepthsArt supplies the runtime rails, ribs, pipes, cables, consoles, gantries, low fog and light pools. The final hall is connected to the metro.
 - M8–9 source. Project2090Campaign and Project2090Mission connect the five city objectives to the seven underground and final objectives. E equips a fictional mask, powers the bay, resets the lift, reads an archive and transmits the record. Teal mist raises a reversible meter and full exposure drains health. Equipment, replacement filter and archive are implicit in ordered objectives, so they cannot stack. The mask, lift and archive restore full health on activation or restart. The ending leaves the larger crisis unresolved.
 - M10–13 source. Original placeholder shapes have weathered tints with matching HUD stripes and optional cues. Chapter, ending and completion cards, settings, Continue and the HUD use the existing controller. Save slot Project2090Route_v1 stores a known map and checkpoint ID. Fresh pawn stats replace momentary player state at checkpoints. No custom inventory, cutscene video, or authored equipment models. PlayerController, HUD, Settings and Character share this presentation.
-- M14–16 in verification. The project maintains its lighting settings and now exposes Unreal scalability levels. Initial staging picked up unfinished audio edits. Corrected include order and an audio-device const error, resynced complete sources and invalidated stale objects. Next run generation twice, verify and bring back only the two new assets, run automation and attempt a Development package.
+- M14–16 in verification. The project maintains its lighting settings and now exposes Unreal scalability levels. Initial staging picked up unfinished audio edits. Corrected include order and an audio-device const error, resynced complete sources and invalidated stale objects. Only the two new project-owned assets were brought back after generation.
 
 ## Generated content and provenance
 
-The isolated editor compiled in UE 5.8.4. The first Generate run produced Lvl_2090_Depths.umap (93,628 bytes) and M_2090Weathered.uasset (10,550 bytes) with no commandlet errors and a Python naming warning. Both were copied byte for byte to Content/Project2090/Generated with no existing files overwritten. The source now distinguishes the old enum and struct in Python. A second run checks the saved map. Forced preview has its own save slot. The updated front-end test checks Settings and a checkpoint round trip. IntroSmoke now travels through Descent.
+The isolated editor compiled in UE 5.8.4. The first Generate run produced Lvl_2090_Depths.umap (93,628 bytes) and M_2090Weathered.uasset (10,550 bytes) with no commandlet errors and a Python naming warning. Both were copied byte for byte to Content/Project2090/Generated with no existing files overwritten. The source now distinguishes the old enum and struct in Python. The second run validated the saved map. Forced preview has its own save slot. The updated front-end test checks Settings and a checkpoint round trip. IntroSmoke now travels through Descent.
 
 ## Consolidated manual playthrough
 
 ### Essential
 
-1. Open the Windows Development executable listed in the delivery section, or use Unreal Editor 5.8.4, Content Browser > Project2090 > Generated > Lvl_2090_MainMenu, then Play > Standalone Game. A direct map play has no campaign disk saves. New Game starts a fresh slot. The isolated project uses the dressed template mannequin and the short city preview. The local editor uses the installed city and optional Quantum visual where available. Confirm asset permissions before using local collections.
+1. Open the Windows Development executable listed in the delivery section, or use Unreal Editor 5.8.4, Content Browser > Project2090 > Generated > Lvl_2090_MainMenu, then Play > Standalone Game. A direct map play has no campaign disk saves. New Game starts a fresh slot. The isolated project uses the animated template mannequin and the short city preview. The local editor uses the installed city and optional Quantum visual where available. Confirm asset permissions before using local collections.
 2. From Settings try master, environment and gameplay levels separately, adjust look sensitivity, subtitles and camera feedback, then choose Windowed or Fullscreen to enable resolution changes. Choose 1920 by 1080 if available, select High and choose Apply display and graphics. Borderless uses the desktop size. Reopen the menu after quitting to verify persistence.
 3. Start The Forgotten City. Use WASD, mouse, Shift, Ctrl, Space, E at prompts, and Tab for pause. Inspect slow turns, reversals, curb contact, landing, both hands and all three preset switches. At the first checkpoint go back to Main Menu, quit and launch again. Continue should resume at the relay discovery objective. Activate the relay, complete the encounter and reach the metro sign. Choose Enter the metro.
 4. In Beneath the Surface use E at MASK, turn into the POWER bay and operate GRID. Confirm that the meter rises in teal mist and drains in clear air. Try a failure, press Enter, then repeat the bay and platform. No mask pickup should be required again. Inspect creature movement, cloak cues, final floor contact, audio balance, spatial falloff and pause/resume. Use LIFT for the filter and chapter transition.
@@ -61,3 +61,46 @@ The isolated editor compiled in UE 5.8.4. The first Generate run produced Lvl_20
 - Import permitted 48 kHz 16-bit PCM WAV takes in Content Browser > /Game/Project2090/Audio/Recorded. Use mono for spatial cues, stereo for beds and UI. Name 2–8 takes per group Step_Walk_01, Step_Run_01, Step_Sprint_01, Step_Crouch_01, Step_Land_01, Step_Jump_01 and Step_Cloth_01, incrementing the last two digits. Four or more steps per gait are preferable. Add FX_ActionA, FX_ActionB, FX_ActionC for the fictional presets and UI_Pause and UI_Transition for menus. Other overrides use existing base names including Bed_City, Bed_Underground, World_CreakA/B, Creature1/2_Step, Creature1/2_Shift, Creature1/2_CloakLoop, Creature3_Step, Creature3_Presence, the FX and UI cues. Include outdoor wind and distant activity in the city bed. Leave the original waves in place.
 - For each imported Sound Wave use Details > Attenuation Settings and Concurrency Set. Assign the corresponding Audio/SA_ and SC_ assets for Steps, Effects, Creature, CreatureLoop or World. Cloth uses SA_Steps and SC_Effects. UI uses SC_Interface and beds use SC_Ambience, both without spatial attenuation. Enable Looping only on beds, presence and cloak loops. Check in headphones on both maps. Reverb and source recordings still need a listening pass. Use only assets with permission for processing, game distribution and the intended repository.
 - In BP_ThirdPersonCharacter > Class Defaults search Equipment Props. The three entries can accept approved, nonfunctional original art in Mesh. Check silhouette and hand contact with each switch. The current basic shapes remain temporary. Importing licensed art locally does not grant permission to redistribute raw assets.
+
+## Files changed since cc7237d
+
+All source paths below are relative to Source/project_1_TLOU. The first-party assets and designs are original project work built on the tracked UE template. No new external content or plugins were installed.
+
+| File or pair | Change |
+| --- | --- |
+| Config/DefaultEditor.ini | Points the editor simple map to the tracked ThirdPerson map. |
+| Config/DefaultEngine.ini | Deduplicates DX12 and auto-exposure settings. Preserves the renderer and existing startup map. |
+| Config/DefaultGame.ini | Sets the title and the three explicit first-party cook maps. |
+| Config/DefaultGameUserSettings.ini | Supplies the UE High scalability preset for fresh profiles. |
+| Content/Project2090/Generated/Lvl_2090_Depths.umap | Connected metro and hall shell, objectives, encounters, checkpoints and baked paths. |
+| Content/Project2090/Generated/M_2090Weathered.uasset | Shared ISM-compatible noisy wall, wet floor and emissive surface material. |
+| Scripts/Verify2090.ps1 | Stages an allowlisted checkout, syncs source, runs UBT, verifies generated assets, dispatches map-specific tests and packages to a new ignored archive, then optionally tests its launcher using CheckPackage. The cook uses local files and the stage still uses IoStore. |
+| Project2090BuildDepthsCommandlet.h and .cpp | Declares and implements editor-only generation and saved-map validation. |
+| Project2090Scenery.h and .cpp | Defines and batches the runtime primitives, fog, lighting, route accents and city preview. Darkens generated decks, opens the preview railings and adds façade vines and branches. |
+| Project2090DepthsArt.cpp | Composes tunnel and hall detailing, controls, signs and local mist. |
+| Project2090Mission.h and .cpp | Adds campaign hooks, progress data and Depths mode declaration, ambience gain, save/resume wiring and overlap recovery. |
+| Project2090Campaign.cpp | Handles chapter names and messages, contamination, refill, transition triggers and validated save slots. |
+| project_1_TLOUPlayerController.h and .cpp | Extends menu actions, Slate pages, focus, travel, story cards, ending and completion. |
+| Project2090HUD.cpp | Adds chapter and resource feedback, mist, optional narrative hints and equipment stripes. |
+| Project2090Settings.h and .cpp | Adds display choices, separate saved preferences, legacy import and live volume updates. |
+| project_1_TLOUCharacter.h and .cpp | Supports optional outfit, recorded gait, cloth, jump and landing hooks, preset colours, sensitivity and camera feedback. |
+| Project2090EquipmentAnimation.cpp | Improves crouch gait and authored blend handling. |
+| Project2090Infected.h and .cpp | Adds slope settlement, weighted support selection, compatible fallback and live loop volume. Distinguishes duplicate Python type names. |
+| Project2090InfectedAppearance.cpp | Adjusts growth and shell offsets and fixes include order. |
+| Project2090Audio.h and .cpp | Loads replacement sounds, chooses variants and applies volume and placeholder trims. |
+| Project2090CombatComponent.cpp | Resolves the three optional fictional action cue names. |
+| Project2090ImpactEffect.cpp | Uses the gameplay volume path for contact sound. |
+| Tests/Project2090AudioTest.cpp | Checks variant selection and registered movement takes. |
+| Tests/Project2090IntroTest.cpp | Checks template fallback, six preference controls, relaunch, Continue, restored city progress and metro travel. |
+| Tests/Project2090CampaignTest.cpp | Checks the shared map, exposure and recovery, retry, disk checkpoints, resource gating, encounter callbacks, ending and return to menu. |
+| Tests/Project2090RenderSample.h | Opt-in viewport, frame and interval samples plus screenshots across all three chapters. |
+| Docs/MASTER_IMPLEMENTATION_PLAN.md | Baseline, checkpoints, evidence, manual checklist and remaining work. |
+
+## Delivery and verification
+
+### Recovery record
+
+- The session stopped between the successful P91 MissionSmoke log ending in 121343335 and the rendered InfectedAppearance recheck. The latter passed on resumption (182141467). The earlier failures came from implausibly high creature poses. The later P90 support adjustment passed both affected tests at 183135714 and 183208026. The mission sample reported a head height of 30.5 cm and pelvis height of 8.0 cm. A raised leg remains visible in DefeatVariations.png.
+- Across the targeted runs all nine editor game cases have passing logs. P90 contains ThirdPersonSmoke, InfectedSmoke, InfectedAppearance, MissionSmoke, FrontEndSmoke, IntroSmoke, Audio.Smoke, Audio.Variants and Campaign.Depths. These were run incrementally on changing revisions. Depths-20261214-115810551.log verifies seven objectives, three checkpoints and four spawn paths after reloading the saved level.
+- The first Development cook succeeded but UnrealPak could not retrieve Zen chunk 6e6a371ba7ffd6e900000001 for SM_Sequencer_Node. The disk cook with -SkipZenStore then packaged successfully at 183301. Its six custom preferences failed to persist after relaunch. The new custom preference slot is Project2090Settings_v1. Preview mode uses separate Project2090PreviewSettings_v1 and Project2090Preview_v1 slots. The game reads old Project2090 preferences if present.
+- In the 183301 package, Cooked-20261214-183527532 verified all three Depths checkpoint writes, exposure recovery, retry, completion and menu travel. Offscreen D3D12 at 1920×1080 with custom settings and level 3 quality groups averaged 51.9 FPS at the tunnel entrance and 56.5 FPS in the hall. Discard the older 888×500 timings for 1080p comparisons. Use the latest archive below for play.

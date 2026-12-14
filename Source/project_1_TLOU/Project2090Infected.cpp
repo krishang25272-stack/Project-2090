@@ -700,13 +700,17 @@ void AProject2090Infected::SettleDefeatOnGround()
 	SettleStart = Body->GetComponentTransform();
 	const FVector Pivot = SettleStart.GetLocation();
 	const FVector Normal = Center.ImpactNormal;
-	const FVector Torso = Body->GetSocketLocation(TEXT("head")) - Body->GetSocketLocation(TEXT("pelvis"));
-	// An upright terminal sample may come from an alternate skeleton without a full fall clip.
-	const bool bUpright = Torso.Z > 0.75 * Torso.Size() && Torso.SizeSquared() > 100.0;
+	const FVector Head = Body->GetSocketLocation(TEXT("head"));
+	const FVector Feet = (Body->GetSocketLocation(TEXT("foot_l")) + Body->GetSocketLocation(TEXT("foot_r"))) * 0.5;
+	const FVector Axis = (Head - Feet).GetSafeNormal();
 	const FVector Across = bAlternateDefeat ? GetActorRightVector() : -GetActorForwardVector();
-	const FQuat Tilt = bUpright
-		? FQuat::FindBetweenNormals(Torso.GetSafeNormal(), FVector::VectorPlaneProject(Across, Normal).GetSafeNormal())
-		: FQuat::FindBetweenNormals(FVector::UpVector, Normal);
+	// A bent torso alone does not describe the orientation of the full pose. Project the
+	// head-to-ankle axis onto the floor, preserving the authored heading unless vertical.
+	const FVector Horizontal(Axis.X, Axis.Y, 0);
+	const FVector Direction = Horizontal.SizeSquared() < 0.06 ? Across : Horizontal;
+	const FVector AlongFloor = FVector::VectorPlaneProject(Direction, Normal).GetSafeNormal();
+	const FQuat Level = Axis.IsNearlyZero() ? FQuat::FindBetweenNormals(FVector::UpVector, Normal)
+		: FQuat::FindBetweenNormals(Axis, AlongFloor);
 
 	struct FSupport { const TCHAR* Name; double Radius; };
 	const bool bHeavy = Stage == EProject2090InfectionStage::Stage3;
@@ -715,21 +719,54 @@ void AProject2090Infected::SettleDefeatOnGround()
 		{ TEXT("calf_l"), 5.0 }, { TEXT("calf_r"), 5.0 }, { TEXT("foot_l"), 4.0 }, { TEXT("foot_r"), 4.0 },
 		{ TEXT("lowerarm_l"), 5.0 }, { TEXT("lowerarm_r"), 5.0 }, { TEXT("hand_l"), 3.0 }, { TEXT("hand_r"), 3.0 }
 	};
-	double Lift = -TNumericLimits<double>::Max();
+	// Estimate a stable resting orientation from the whole pose. Minimizing head
+	// clearance alone can balance a curled pose on its hands with the hips in the air.
+	struct FContact { FVector Offset; double Radius; };
+	TArray<FContact, TInlineAllocator<UE_ARRAY_COUNT(Supports)>> Contacts;
 	for (const FSupport& Support : Supports)
 	{
 		const FName Bone(Support.Name);
-		if (!Body->DoesSocketExist(Bone))
+		if (Body->DoesSocketExist(Bone))
 		{
-			continue;
+			Contacts.Add(FContact{ Body->GetSocketLocation(Bone) - Pivot, Support.Radius });
 		}
-		const FVector Point = Pivot + Tilt.RotateVector(Body->GetSocketLocation(Bone) - Pivot);
+	}
+	if (Contacts.IsEmpty())
+	{
+		SetActorTickEnabled(false);
+		return;
+	}
+	const FVector Pelvis = Body->GetSocketLocation(TEXT("pelvis"));
+	const FVector Chest = Body->GetSocketLocation(TEXT("spine_05"));
+	const FVector CenterOfMass = Pelvis * 0.45 + Chest * 0.35 + (Head + Feet) * 0.10 - Pivot;
+	FQuat Tilt = Level;
+	double BestCost = TNumericLimits<double>::Max();
+	for (int32 Degrees = -110; Degrees <= 110; Degrees += 10)
+	{
+		const FQuat Candidate = FQuat(AlongFloor, FMath::DegreesToRadians(double(Degrees))) * Level;
+		const FVector LocalUp = Candidate.UnrotateVector(Normal);
+		double Lowest = TNumericLimits<double>::Max();
+		for (const FContact& Contact : Contacts)
+		{
+			Lowest = FMath::Min(Lowest, FVector::DotProduct(Contact.Offset, LocalUp) - Contact.Radius);
+		}
+		const double Cost = FVector::DotProduct(CenterOfMass, LocalUp) - Lowest + FMath::Abs(Degrees) * 0.035;
+		if (Cost < BestCost)
+		{
+			BestCost = Cost;
+			Tilt = Candidate;
+		}
+	}
+	double Lift = -TNumericLimits<double>::Max();
+	for (const FContact& Contact : Contacts)
+	{
+		const FVector Point = Pivot + Tilt.RotateVector(Contact.Offset);
 		// Sample around the predicted floor plane, ignoring unrelated ledges or overhead geometry.
 		const double Height = Point.Z - FVector::DotProduct(Point - Center.ImpactPoint, Normal) / Normal.Z;
 		FHitResult Hit;
 		if (FindRestSurface(FVector(Point.X, Point.Y, Height), Hit) && FMath::Abs(Hit.ImpactPoint.Z - Height) <= 18.0)
 		{
-			Lift = FMath::Max(Lift, Hit.ImpactPoint.Z + Support.Radius / Normal.Z - Point.Z);
+			Lift = FMath::Max(Lift, Hit.ImpactPoint.Z + Contact.Radius / Normal.Z - Point.Z);
 		}
 	}
 	if (Lift == -TNumericLimits<double>::Max())
@@ -737,8 +774,10 @@ void AProject2090Infected::SettleDefeatOnGround()
 		SetActorTickEnabled(false);
 		return;
 	}
-	SettleTarget = FTransform(Tilt * SettleStart.GetRotation(), Pivot + FVector(0, 0, FMath::Clamp(Lift, -110.0, 60.0)));
-	SettleDuration = bUpright ? 0.72f : 0.24f;
+	SettleTarget = FTransform(Tilt * SettleStart.GetRotation(), Pivot + FVector(0, 0, Lift));
+	SettleDuration = FMath::Clamp(float(Tilt.GetAngle()) * 0.36f, 0.24f, 0.58f);
+	UE_LOG(LogTemp, Verbose, TEXT("2090 rest stage %d, initial head %.1f, floor %.1f, correction %.1f, target head %.1f"),
+		int32(Stage), Head.Z, Center.ImpactPoint.Z, Lift, (Pivot + Tilt.RotateVector(Head - Pivot)).Z + Lift);
 }
 
 bool AProject2090Infected::TryBecomeInvisible()

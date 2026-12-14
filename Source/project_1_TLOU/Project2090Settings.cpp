@@ -7,7 +7,9 @@
 #include "GameFramework/GameUserSettings.h"
 #include "GameFramework/PlayerController.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Kismet/GameplayStatics.h"
 #include "Misc/App.h"
+#include "Misc/CommandLine.h"
 #include "Misc/ConfigCacheIni.h"
 #include "Project2090Infected.h"
 #include "Project2090Mission.h"
@@ -22,18 +24,51 @@ namespace Project2090Settings
 	namespace
 	{
 		constexpr const TCHAR* Section = TEXT("Project2090");
-		float Sensitivity = 1.0f;
-		float Feedback = 1.0f;
-		bool bShowSubtitles = true;
+		FProject2090Preferences Current;
+		bool bLoaded = false;
 
-		float ReadValue(const TCHAR* Key, float Minimum = 0.f, float Maximum = 1.f)
+		const TCHAR* PreferenceSlot()
 		{
-			float Value = 1.f;
-			if (GConfig)
+			return FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+				? TEXT("Project2090PreviewSettings_v1") : TEXT("Project2090Settings_v1");
+		}
+
+		void LoadPreferences()
+		{
+			if (bLoaded) { return; }
+			bLoaded = true;
+			const auto* Saved = UGameplayStatics::DoesSaveGameExist(PreferenceSlot(), 0)
+				? Cast<UProject2090PreferenceSave>(UGameplayStatics::LoadGameFromSlot(PreferenceSlot(), 0)) : nullptr;
+			if (Saved) { Current = Saved->Values; }
+			else if (GConfig)
 			{
-				GConfig->GetFloat(Section, Key, Value, GGameUserSettingsIni);
+				// Retain values written by earlier editor builds on the first run.
+				GConfig->GetFloat(Section, TEXT("MasterVolume"), Current.MasterVolume, GGameUserSettingsIni);
+				GConfig->GetFloat(Section, TEXT("EnvironmentVolume"), Current.EnvironmentVolume, GGameUserSettingsIni);
+				GConfig->GetFloat(Section, TEXT("GameplayVolume"), Current.GameplayVolume, GGameUserSettingsIni);
+				GConfig->GetFloat(Section, TEXT("LookSensitivity"), Current.LookSensitivity, GGameUserSettingsIni);
+				GConfig->GetFloat(Section, TEXT("CameraFeedback"), Current.CameraFeedback, GGameUserSettingsIni);
+				GConfig->GetBool(Section, TEXT("Subtitles"), Current.bSubtitles, GGameUserSettingsIni);
 			}
-			return FMath::IsFinite(Value) ? FMath::Clamp(Value, Minimum, Maximum) : 1.f;
+			const auto Bound = [](float Value, float Min = 0.f, float Max = 1.f)
+			{
+				return FMath::IsFinite(Value) ? FMath::Clamp(Value, Min, Max) : 1.f;
+			};
+			Current.MasterVolume = Bound(Current.MasterVolume);
+			Current.EnvironmentVolume = Bound(Current.EnvironmentVolume);
+			Current.GameplayVolume = Bound(Current.GameplayVolume);
+			Current.LookSensitivity = Bound(Current.LookSensitivity, 0.2f, 2.f);
+			Current.CameraFeedback = Bound(Current.CameraFeedback);
+		}
+
+		void StorePreferences()
+		{
+			auto* Save = NewObject<UProject2090PreferenceSave>();
+			Save->Values = Current;
+			if (!UGameplayStatics::SaveGameToSlot(Save, PreferenceSlot(), 0))
+			{
+				UE_LOG(LogTemp, Warning, TEXT("Project 2090 preferences apply this session only. Could not save settings."));
+			}
 		}
 
 		void RefreshAudio(UWorld* World)
@@ -45,7 +80,7 @@ namespace Project2090Settings
 			FAudioDeviceHandle Device = World->GetAudioDevice();
 			if (Device.IsValid())
 			{
-				Device->SetTransientPrimaryVolume(ReadValue(TEXT("MasterVolume")));
+				Device->SetTransientPrimaryVolume(Current.MasterVolume);
 			}
 			if (auto* Mission = World->GetAuthGameMode<AProject2090IntroGameMode>())
 			{
@@ -166,55 +201,47 @@ namespace Project2090Settings
 		}
 	}
 
+	const FProject2090Preferences& Preferences()
+	{
+		LoadPreferences();
+		return Current;
+	}
+
 	void ApplyAudio()
 	{
-		Sensitivity = ReadValue(TEXT("LookSensitivity"), 0.2f, 2.f);
-		Feedback = ReadValue(TEXT("CameraFeedback"));
-		if (GConfig)
-		{
-			GConfig->GetBool(Section, TEXT("Subtitles"), bShowSubtitles, GGameUserSettingsIni);
-		}
+		LoadPreferences();
 		RefreshAudio(GEngine ? GEngine->GetCurrentPlayWorld() : nullptr);
 	}
 
-	float LookSensitivity() { return Sensitivity; }
-	float CameraFeedback() { return Feedback; }
-	bool Subtitles() { return bShowSubtitles; }
+	float LookSensitivity() { return Preferences().LookSensitivity; }
+	float CameraFeedback() { return Preferences().CameraFeedback; }
+	bool Subtitles() { return Preferences().bSubtitles; }
 
 	void AddControls(APlayerController* PC, const TSharedRef<SVerticalBox>& Content)
 	{
+		LoadPreferences();
 		const TWeakObjectPtr<APlayerController> Owner(PC);
-		const auto Percent = [Owner, Content](const TCHAR* Title, const TCHAR* Key, float* Cached = nullptr,
+		const auto Percent = [Owner, Content](const TCHAR* Title, float* Value, bool bAudio,
 			float Minimum = 0.f, float Maximum = 1.f)
 		{
-			const auto Value = MakeShared<float>(ReadValue(Key, Minimum, Maximum));
 			AddRow(Content, Title, [Value] { return FString::Printf(TEXT("%d%%"), FMath::RoundToInt(*Value * 100.f)); },
-				[Owner, Key, Cached, Value, Minimum, Maximum](int32 Direction)
+				[Owner, bAudio, Value, Minimum, Maximum](int32 Direction)
 				{
 					*Value = FMath::Clamp(FMath::RoundToFloat(*Value * 10.f + Direction) / 10.f, Minimum, Maximum);
-					GConfig->SetFloat(Section, Key, *Value, GGameUserSettingsIni);
-					GConfig->Flush(false, GGameUserSettingsIni);
-					if (Cached)
-					{
-						*Cached = *Value;
-					}
-					else if (Owner.IsValid())
-					{
-						RefreshAudio(Owner->GetWorld());
-					}
+					StorePreferences();
+					if (bAudio && Owner.IsValid()) { RefreshAudio(Owner->GetWorld()); }
 				});
 		};
-		Percent(TEXT("Master volume"), TEXT("MasterVolume"));
-		Percent(TEXT("Environment"), TEXT("EnvironmentVolume"));
-		Percent(TEXT("Gameplay"), TEXT("GameplayVolume"));
-		Percent(TEXT("Look sensitivity"), TEXT("LookSensitivity"), &Sensitivity, 0.2f, 2.f);
-		Percent(TEXT("Camera feedback"), TEXT("CameraFeedback"), &Feedback);
-		AddRow(Content, TEXT("Subtitles"), [] { return FString(bShowSubtitles ? TEXT("On") : TEXT("Off")); },
+		Percent(TEXT("Master volume"), &Current.MasterVolume, true);
+		Percent(TEXT("Environment"), &Current.EnvironmentVolume, true);
+		Percent(TEXT("Gameplay"), &Current.GameplayVolume, true);
+		Percent(TEXT("Look sensitivity"), &Current.LookSensitivity, false, 0.2f, 2.f);
+		Percent(TEXT("Camera feedback"), &Current.CameraFeedback, false);
+		AddRow(Content, TEXT("Subtitles"), [] { return FString(Current.bSubtitles ? TEXT("On") : TEXT("Off")); },
 			[](int32)
 			{
-				bShowSubtitles = !bShowSubtitles;
-				GConfig->SetBool(Section, TEXT("Subtitles"), bShowSubtitles, GGameUserSettingsIni);
-				GConfig->Flush(false, GGameUserSettingsIni);
+				Current.bSubtitles = !Current.bSubtitles;
+				StorePreferences();
 			});
 
 		if (UGameUserSettings* Settings = UGameUserSettings::GetGameUserSettings())

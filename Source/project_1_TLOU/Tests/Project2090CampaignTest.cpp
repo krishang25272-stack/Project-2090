@@ -2,6 +2,7 @@
 
 #include "Engine/Engine.h"
 #include "Engine/World.h"
+#include "Project2090RenderSample.h"
 #include "EngineUtils.h"
 #include "InputKeyEventArgs.h"
 #include "Kismet/GameplayStatics.h"
@@ -32,6 +33,7 @@ bool FProject2090CampaignTest::RunTest(const FString& Parameters)
 	{
 		return false;
 	}
+	const bool bCheckSlot = UGameplayStatics::HasOption(Mission->OptionsString, TEXT("Campaign2090"));
 	TestEqual(TEXT("Depths opens on the briefing"), Controller->GetProjectMenu(), EMenu::Introduction);
 	TestEqual(TEXT("The connected chapters have seven objectives"), Mission->GetObjectiveCount(), 7);
 	TestTrue(TEXT("Start underground"), Controller->ChooseMenuAction(EChoice::Continue));
@@ -81,6 +83,12 @@ bool FProject2090CampaignTest::RunTest(const FString& Parameters)
 		{
 			Key(EKeys::E, false);
 			TestEqual(FString::Printf(TEXT("E completes %s exactly once"), Id), Mission->GetCompletedObjectives(), Progress);
+			if (bCheckSlot && (Progress == 1 || Progress == 4 || Progress == 5))
+			{
+				const auto* Saved = UProject2090Progress::Read();
+				TestTrue(FString::Printf(TEXT("%s persists on disk"), Id), Saved && Saved->Checkpoint == FName(Id)
+					&& Saved->Map == TEXT("/Game/Project2090/Generated/Lvl_2090_Depths"));
+			}
 		});
 	};
 	const auto Encounter = [=, this](const TCHAR* Id, double X, int32 Progress)
@@ -110,14 +118,13 @@ bool FProject2090CampaignTest::RunTest(const FString& Parameters)
 			}
 		});
 	};
-	const auto Capture = [Step](const TCHAR* Filename)
+	const auto Capture = [Controller, this](const TCHAR* Filename)
 	{
 		if (FParse::Param(FCommandLine::Get(), TEXT("CampaignCapture")))
 		{
-			Step(0.30f, [Filename] { FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir() / Filename, true, false); });
+			Project2090Test::SampleView(*this, Controller, Filename);
 		}
 	};
-
 	Capture(TEXT("CampaignTunnel.png"));
 	Interact(TEXT("DepthMask"), 1100, -310, 1);
 	Interact(TEXT("DepthPower"), 2700, 1560, 2);
@@ -131,6 +138,17 @@ bool FProject2090CampaignTest::RunTest(const FString& Parameters)
 	{
 		const float Meter = Mission->GetContamination();
 		TestTrue(TEXT("Exposure ticks increase the bounded meter"), Meter > *BeforeExposure && Meter <= 100.0f);
+		*BeforeExposure = Meter;
+		Move(3240, 0);
+	});
+	Step(0.6f, [=, this]
+	{
+		TestTrue(TEXT("Clean air reduces exposure"), Mission->GetContamination() < *BeforeExposure);
+		Move(3900, 0);
+	});
+	Step(0.55f, [=, this]
+	{
+		TestTrue(TEXT("Re-entry causes exposure before retry"), Mission->GetContamination() > 0.f);
 		UGameplayStatics::ApplyDamage(Controller->GetPawn(), 1000.0f, nullptr, nullptr, nullptr);
 		TestEqual(TEXT("Depleted health fails the chapter"), Mission->GetMissionState(), EState::Defeat);
 		Key(EKeys::Enter, true);
@@ -154,12 +172,18 @@ bool FProject2090CampaignTest::RunTest(const FString& Parameters)
 		TestEqual(TEXT("The lift opens the final chapter card"), Controller->GetProjectMenu(), EMenu::Introduction);
 		TestTrue(TEXT("Resume in the facility"), Controller->ChooseMenuAction(EChoice::Continue));
 	});
+	if (FParse::Param(FCommandLine::Get(), TEXT("CampaignCapture"))) { Step(0.2f, [Move] { Move(7890,0); }); }
 	Capture(TEXT("CampaignHall.png"));
 	Interact(TEXT("DepthArchive"), 8270, -990, 5);
 	Encounter(TEXT("DepthHall"), 9000, 6);
 	Interact(TEXT("DepthSignal"), 11000, 690, 7);
 	Step(0.15f, [=, this]
 	{
+		if (bCheckSlot)
+		{
+			TestNull(TEXT("A completed slot no longer offers Continue"), UProject2090Progress::Read());
+			AddInfo(TEXT("Verified three saved checkpoints and campaign completion on disk."));
+		}
 		TestEqual(TEXT("Transmission wins the campaign"), Mission->GetMissionState(), EState::Victory);
 		TestEqual(TEXT("The ending opens"), Controller->GetProjectMenu(), EMenu::Ending);
 		TestTrue(TEXT("Continue closes the ending"), Controller->ChooseMenuAction(EChoice::Continue));

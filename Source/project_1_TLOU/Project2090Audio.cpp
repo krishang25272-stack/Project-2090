@@ -1,7 +1,7 @@
 #include "Project2090Audio.h"
 
 #include "Kismet/GameplayStatics.h"
-#include "Misc/ConfigCacheIni.h"
+#include "Project2090Settings.h"
 #include "Misc/PackageName.h"
 #include "Sound/SoundBase.h"
 #include "UObject/Package.h"
@@ -19,16 +19,6 @@ namespace
 			return nullptr;
 		}
 		return LoadObject<USoundBase>(nullptr, *(Package + TEXT(".") + Name), nullptr, LOAD_NoWarn);
-	}
-
-	float ReadAudioVolume(const TCHAR* Key)
-	{
-		float Value = 1.0f;
-		if (GConfig)
-		{
-			GConfig->GetFloat(TEXT("Project2090"), Key, Value, GGameUserSettingsIni);
-		}
-		return FMath::IsFinite(Value) ? FMath::Clamp(Value, 0.0f, 1.0f) : 1.0f;
 	}
 
 	// Keep the legacy synthesized defaults quiet. Do not attenuate authored replacements.
@@ -106,12 +96,12 @@ USoundBase* FProject2090AudioVariants::Next()
 
 float Project2090Audio::GameplayGain(const USoundBase* Cue)
 {
-	return ReadAudioVolume(TEXT("GameplayVolume")) * PlaceholderTrim(Cue);
+	return Project2090Settings::Preferences().GameplayVolume * PlaceholderTrim(Cue);
 }
 
 float Project2090Audio::EnvironmentGain(const USoundBase* Cue)
 {
-	return ReadAudioVolume(TEXT("EnvironmentVolume")) * PlaceholderTrim(Cue);
+	return Project2090Settings::Preferences().EnvironmentVolume * PlaceholderTrim(Cue);
 }
 
 void Project2090Audio::At(const UObject* WorldContext, USoundBase* Cue, const FVector& Location, float Volume, float Pitch)

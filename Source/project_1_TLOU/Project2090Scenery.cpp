@@ -41,6 +41,31 @@ void FProject2090Scenery::Build(bool bDepths)
 		Fog->SetStartDistance(420);
 		Fog->RegisterComponent();
 	}
+	// Only the two generated shells share the deck convention (top at ground zero).
+	if (bDepths || bPreview)
+	{
+		auto* Deck = UMaterialInstanceDynamic::Create(Surface, Owner);
+		Deck->SetVectorParameterValue(TEXT("LowColor"), FLinearColor(0.009f,0.014f,0.016f));
+		Deck->SetVectorParameterValue(TEXT("HighColor"), FLinearColor(0.045f,0.060f,0.057f));
+		for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
+		{
+			auto* Mesh = It->GetStaticMeshComponent();
+			if (Mesh->GetStaticMesh() != Cube) { continue; }
+			if (FMath::IsNearlyEqual(It->GetActorLocation().Z, -25.0, 0.1))
+			{
+				Mesh->SetMaterial(0, Deck);
+			}
+			else if (bPreview)
+			{
+				Mesh->SetMaterial(0, Surface);
+				if (FMath::IsNearlyEqual(FMath::Abs(It->GetActorLocation().Y), 640.0, 0.1))
+				{
+					// Preserve the baked boundary. Open railings below mark its full height.
+					Mesh->SetVisibility(false);
+				}
+			}
+		}
+	}
 	if (bDepths) { DressDepths(); }
 	else { DressCity(); }
 
@@ -141,7 +166,13 @@ void FProject2090Scenery::Verge(FVector Base, bool bTree)
 	{
 		const FVector Branch = Fork + FRotator(0,i*60,0).RotateVector(FVector(116,0,Random.FRandRange(64,228)));
 		Tube(Fork,Branch,10,Bark);
-		Rock(Branch, {247,200,136}, i%3 ? Moss : Leaf, FRotator(9,i*37,12));
+		for (int Tip = 0; Tip < 5; ++Tip)
+		{
+			const FRotator Spread(0,Tip*72+i*51,0);
+			const FVector Crown = Branch + Spread.RotateVector(FVector(73,0,(Tip%3)*25-17));
+			Tube(Branch,Crown,4,Bark);
+			Rock(Crown, {142,105,86}, (Tip+i)%3 ? Moss : Leaf, FRotator(14,Spread.Yaw,12));
+		}
 	}
 }
 
@@ -176,9 +207,18 @@ void FProject2090Scenery::DressCity()
 	}
 	if (UGameplayStatics::GetCurrentLevelName(&World) != TEXT("Lvl_2090_Intro")) { return; }
 
-	for (TActorIterator<AStaticMeshActor> It(&World); It; ++It)
+	// A weathered transit barrier lets the stalled queue read from the pavement.
+	for (double Y : {-640.0,640.0})
 	{
-		It->GetStaticMeshComponent()->SetMaterial(0, Surface);
+		Box({0,Y,32},{5200,30,64},Steel);
+		Box({0,Y,65},{5200,33,5},Chalk);
+		Tube({-2600,Y,110},{2600,Y,110},6,Rust);
+		Tube({-2600,Y,217},{2600,Y,217},5,Steel);
+		for (double X = -2600; X <= 2600; X += 260)
+		{
+			Box({X,Y,140},{7,7,159},Steel);
+			Box({X,Y,95},{9,9,12},Chalk);
+		}
 	}
 	// The preview pavement was open at both ends. Keep the player on its baked walkable area.
 	for (double X : {-2575.0,2575.0})
@@ -204,6 +244,20 @@ void FProject2090Scenery::DressCity()
 				const double Z = Floor*316+186;
 				Box({X,Y-Side*419,Z},{745,15,174},Glass);
 				Box({X,Y-Side*440,Z-92},{816,94,18},Steel);
+				if (Floor < 5 && (i + Floor) % 3 == 0)
+				{
+					const FLinearColor Ivy(0.083f,0.145f,0.039f);
+					for (int Strand = 0; Strand < 7; ++Strand)
+					{
+						const FVector Top(X+Strand*24-160,Y-Side*490,Z-80);
+						const int Length = 2 + ((Strand*5+i*3+Floor)%7);
+						for (int K=0; K<Length; ++K)
+						{
+							Rock(Top+FVector(7*FMath::Sin(K+Strand*1.3),0,-25*K),
+								{40.0-2*K,28,49}, Ivy, FRotator(12,Strand*58,9));
+						}
+					}
+				}
 				for (int J=-2; J<=2; ++J)
 				{
 					Box({X+J*135,Y-Side*434,Z},{18,34,176},Steel);

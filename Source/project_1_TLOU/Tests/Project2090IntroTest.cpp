@@ -18,6 +18,10 @@
 #include "Project2090EquipmentAnimation.h"
 #include "Project2090HealthComponent.h"
 #include "Project2090Mission.h"
+#include "Project2090Settings.h"
+#include "Project2090RenderSample.h"
+#include "Widgets/Input/SButton.h"
+#include "Widgets/SBoxPanel.h"
 #include "Tests/AutomationCommon.h"
 #include "UnrealClient.h"
 #include "project_1_TLOUCharacter.h"
@@ -25,6 +29,46 @@
 
 namespace
 {
+	// Only used in disposable profiles. Exercise the actual Settings button callbacks.
+	bool VerifyPreferences(FAutomationTestBase& Test, APlayerController* Controller, bool bWrite)
+	{
+		if (!FParse::Param(FCommandLine::Get(), bWrite ? TEXT("Write2090Prefs") : TEXT("Check2090Prefs"))) { return true; }
+		FString Profile;
+		if (!FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+			|| !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile) || Profile.IsEmpty())
+		{
+			Test.AddError(TEXT("Preferences checks need an isolated preview profile."));
+			return false;
+		}
+		if (bWrite)
+		{
+			const auto Rows = SNew(SVerticalBox);
+			Project2090Settings::AddControls(Controller, Rows);
+			FChildren* Controls = Rows->GetChildren();
+			if (!Test.TestTrue(TEXT("Settings has the six preference rows"), Controls->Num() >= 6)) { return false; }
+			for (int32 Index = 0; Index < 6; ++Index)
+			{
+				const auto Row = Controls->GetChildAt(Index);
+				FChildren* Columns = Row->GetChildren();
+				if (!Columns || Columns->Num() < 2 || Columns->GetChildAt(1)->GetType() != TEXT("SButton"))
+				{
+					Test.AddError(TEXT("Settings is missing a left arrow."));
+					return false;
+				}
+				StaticCastSharedRef<SButton>(Columns->GetChildAt(1))->SimulateClick();
+			}
+		}
+		const auto& Values = Project2090Settings::Preferences();
+		Test.TestEqual(TEXT("Master volume changed"), Values.MasterVolume, 0.9f);
+		Test.TestEqual(TEXT("Environment volume changed"), Values.EnvironmentVolume, 0.9f);
+		Test.TestEqual(TEXT("Gameplay volume changed"), Values.GameplayVolume, 0.9f);
+		Test.TestEqual(TEXT("Look sensitivity changed"), Project2090Settings::LookSensitivity(), 0.9f);
+		Test.TestEqual(TEXT("Camera feedback changed"), Project2090Settings::CameraFeedback(), 0.9f);
+		Test.TestFalse(TEXT("Subtitles toggled off"), Project2090Settings::Subtitles());
+		Test.AddInfo(bWrite ? TEXT("Exercised six settings controls.") : TEXT("Checked six settings after restarting the application."));
+		return !Test.HasAnyErrors();
+	}
+
 	void IntroStep(float Delay, TFunction<void()> Check)
 	{
 		ADD_LATENT_AUTOMATION_COMMAND(FWaitLatentCommand(Delay));
@@ -66,6 +110,7 @@ bool FProject2090IntroTest::RunTest(const FString& Parameters)
 	using EChoice = EProject2090MenuChoice;
 	using EResult = EProject2090MissionState;
 
+	if (!VerifyPreferences(*this, Controller, false)) { return false; }
 	TestEqual(TEXT("Briefing is the initial screen"), Controller->GetProjectMenu(), EMenu::Introduction);
 	TestTrue(TEXT("The briefing pauses the world"), UGameplayStatics::IsGamePaused(World));
 	TestTrue(TEXT("Continue dismisses the briefing"), Controller->ChooseMenuAction(EChoice::Continue));
@@ -142,10 +187,7 @@ bool FProject2090IntroTest::RunTest(const FString& Parameters)
 	if (FParse::Param(FCommandLine::Get(), TEXT("Batch4Capture")))
 	{
 		const auto InspectionCamera = MakeShared<TWeakObjectPtr<ACameraActor>>();
-		IntroStep(0.30f, []
-		{
-			FScreenshotRequest::RequestScreenshot(FPaths::ScreenShotDir() / TEXT("IntroPresentation.png"), true, false);
-		});
+		Project2090Test::SampleView(*this, Controller, TEXT("IntroPresentation.png"));
 		IntroStep(0.23f, [=]
 		{
 			const FVector Chest = Player->GetActorLocation() + FVector(0, 0, 40);
@@ -262,6 +304,7 @@ bool FProject2090FrontEndTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestTrue(TEXT("Settings open from menu"), Controller->ChooseMenuAction(EProject2090MenuChoice::Settings));
+	if (!VerifyPreferences(*this, Controller, true)) { return false; }
 	TestTrue(TEXT("Back restores menu"), Controller->ChooseMenuAction(EProject2090MenuChoice::Back));
 	TestTrue(TEXT("Play starts the intro"), Controller->ChooseMenuAction(EProject2090MenuChoice::Play));
 	IntroStep(1.0f, [this]
