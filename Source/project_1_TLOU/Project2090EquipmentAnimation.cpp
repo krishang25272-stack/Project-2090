@@ -7,6 +7,7 @@
 #include "AnimationRuntime.h"
 #include "Components/SkeletalMeshComponent.h"
 #include "Components/StaticMeshComponent.h"
+#include "Engine/StaticMesh.h"
 #include "GameFramework/CharacterMovementComponent.h"
 #include "Project2090Infected.h"
 #include "TwoBoneIK.h"
@@ -77,6 +78,10 @@ namespace
 				return;
 			}
 			Settings = Player->GetPresentationSettings();
+			const FName Look = Prop->GetStaticMesh()->GetFName();
+			if (!LastLook.IsNone() && LastLook != Look) { SwitchProgress = 0.f; }
+			LastLook = Look;
+			SwitchProgress = FMath::Min(1.f, SwitchProgress + DeltaSeconds / .32f);
 			Grip = Prop->GetRelativeTransform();
 			Palm = Player->GetEquipmentPalmRotation();
 			SupportPalm = Player->GetEquipmentSupportPalmRotation();
@@ -143,7 +148,12 @@ namespace
 			}
 
 			const FVector Chest = Pose.GetComponentSpaceTransform(ChestIndex).GetTranslation();
-			const FVector Offset = FMath::Lerp(Settings.CarryWrist, Settings.RaisedWrist, Raised);
+			// Ease through an inventory change using the existing animated arm chain.
+			// Keep the cosmetic anchored to the hand throughout the motion.
+			const float Ease = FMath::Sin(UE_PI * SwitchProgress);
+			const float Dip = Ease * Ease;
+			const FVector Offset = FMath::Lerp(Settings.CarryWrist, Settings.RaisedWrist, Raised)
+				+ FVector(-5 * Dip, 3 * Dip, -12 * Dip);
 			FVector WristGoal = Chest + Forward * Offset.X + Right * (Offset.Y + Gesture * 4.0)
 				+ Up * (Offset.Z + Gesture * 9.0);
 			const FVector PalmForward = FMath::Lerp(-Up, Forward + Up * 0.12, Raised).GetSafeNormal();
@@ -299,6 +309,8 @@ namespace
 		float Raised = 0.0f;
 		float Weight = 0.0f;
 		float Support = 0.0f;
+		FName LastLook;
+		float SwitchProgress = 1.0f;
 		float Gesture = 0.0f;
 		float Phase = 0.0f;
 		float CrouchWeight = 0.0f;

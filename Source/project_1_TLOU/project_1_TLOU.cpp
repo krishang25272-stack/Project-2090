@@ -29,6 +29,7 @@ private:
 		// Runtime-loaded dependencies, without pulling the entire Generated directory
 		// (including the two test maps) or the vendor demo levels into production.
 		for (const TCHAR* Asset : { TEXT("ABP_2090EquipmentLayer"), TEXT("M_2090Weathered"), TEXT("M_ArcadeDistortion"),
+			TEXT("SM_2090_Vesper"), TEXT("SM_2090_Cinder"), TEXT("SM_2090_Halo"), TEXT("M_2090FieldFinish"),
 			TEXT("M_InfectedOrganic"), TEXT("SM_InfectedCarapace"), TEXT("SM_InfectedNodule") })
 		{
 			Cook.AddUnique(FName(*(FString(TEXT("/Game/Project2090/Generated/")) + Asset)));

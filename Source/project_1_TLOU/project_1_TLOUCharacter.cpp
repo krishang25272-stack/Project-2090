@@ -28,7 +28,6 @@
 #include "Project2090Mission.h"
 #include "Project2090Route.h"
 #include "Project2090Settings.h"
-#include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
 #include "Misc/PackageName.h"
 #include "Project2090TestTarget.h"
@@ -111,26 +110,9 @@ Aproject_1_TLOUCharacter::Aproject_1_TLOUCharacter()
 	EquipmentProp->SetGenerateOverlapEvents(false);
 	EquipmentProp->SetCanEverAffectNavigation(false);
 
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cube(TEXT("/Engine/BasicShapes/Cube.Cube"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Cylinder(TEXT("/Engine/BasicShapes/Cylinder.Cylinder"));
-	static ConstructorHelpers::FObjectFinder<UStaticMesh> Sphere(TEXT("/Engine/BasicShapes/Sphere.Sphere"));
-	FProject2090EquipmentProp& Rifle = EquipmentProps.Add(EProject2090WeaponClass::AssaultRifle);
-	Rifle.Mesh = Cube.Object;
-	Rifle.SocketTransform = FTransform(FRotator::ZeroRotator, FVector(13, 0, 4), FVector(0.30, 0.07, 0.08));
-	Rifle.Presentation.bSupportHand = true;
-	FProject2090EquipmentProp& Shotgun = EquipmentProps.Add(EProject2090WeaponClass::Shotgun);
-	Shotgun.Mesh = Cylinder.Object;
-	Shotgun.SocketTransform = FTransform(FRotator(90, 0, 0), FVector(13, 0, 5), FVector(0.10, 0.10, 0.29));
-	Shotgun.Presentation.bSupportHand = true;
-	Shotgun.Presentation.SupportContact = FVector(0, -20, -35);
-	FProject2090EquipmentProp& Pistol = EquipmentProps.Add(EProject2090WeaponClass::Pistol);
-	Pistol.Mesh = Sphere.Object;
-	Pistol.SocketTransform = FTransform(FRotator::ZeroRotator, FVector(8, 0, 4), FVector(0.17, 0.09, 0.10));
-	for (auto& Entry : EquipmentProps)
-	{
-		Entry.Value.bUseTemplatePalm = true;
-		Entry.Value.bClearTorso = true;
-	}
+	EquipmentProps.Add(EProject2090WeaponClass::AssaultRifle);
+	EquipmentProps.Add(EProject2090WeaponClass::Shotgun);
+	EquipmentProps.Add(EProject2090WeaponClass::Pistol);
 
 	static ConstructorHelpers::FObjectFinder<UAnimSequence> TemplateLand(
 		TEXT("/Game/Characters/Mannequins/Anims/Unarmed/Jump/MM_Land.MM_Land"));
@@ -154,6 +136,25 @@ void Aproject_1_TLOUCharacter::BeginPlay()
 	NormalCameraDistance = CameraBoom->TargetArmLength;
 	NormalShoulderOffset = CameraBoom->SocketOffset;
 	NormalFOV = FollowCamera->FieldOfView;
+	// Resolve once per pawn, including respawns. Preserve artist overrides in the Blueprint.
+	// Older Blueprints may have serialized the engine cube, cylinder and sphere defaults.
+	const auto BindLook = [this](EProject2090WeaponClass Slot, const TCHAR* Name, FVector Contact)
+	{
+		auto& Visual = EquipmentProps.FindOrAdd(Slot);
+		if (Visual.Mesh && !Visual.Mesh->GetPathName().StartsWith(TEXT("/Engine/BasicShapes/"))) { return; }
+		const FString Asset = FString::Printf(TEXT("/Game/Project2090/Generated/%s.%s"), Name, Name);
+		Visual.Mesh = LoadObject<UStaticMesh>(nullptr, *Asset);
+		Visual.Socket = TEXT("hand_r");
+		Visual.bUseTemplatePalm = true;
+		// These originals pivot at the palm. A bounds-based push would detach long art from the hand.
+		Visual.bClearTorso = false;
+		Visual.SocketTransform = FTransform(FRotator(0,0,180), FVector(1.5,0,1.6));
+		Visual.Presentation.bSupportHand = !Contact.IsZero();
+		Visual.Presentation.SupportContact = Contact;
+	};
+	BindLook(EProject2090WeaponClass::AssaultRifle, TEXT("SM_2090_Vesper"), FVector(16,-4,-1));
+	BindLook(EProject2090WeaponClass::Shotgun, TEXT("SM_2090_Cinder"), FVector(16,-3,-1));
+	BindLook(EProject2090WeaponClass::Pistol, TEXT("SM_2090_Halo"), FVector::ZeroVector);
 	HealthComponent->OnHealthDepleted.AddDynamic(this, &Aproject_1_TLOUCharacter::HandleHealthDepleted);
 	HealthComponent->OnDamageReceived.AddDynamic(this, &Aproject_1_TLOUCharacter::HandlePlayerDamage);
 	CombatComponent->OnPrimaryAction.AddDynamic(this, &Aproject_1_TLOUCharacter::HandlePrimaryAction);
@@ -524,24 +525,6 @@ void Aproject_1_TLOUCharacter::RefreshEquipmentProp()
 
 	EquipmentProp->SetStaticMesh(Visual->Mesh);
 	EquipmentProp->EmptyOverrideMaterials();
-	// Keep a replacement prop's authored materials. Only tint the three basic-shape stand-ins.
-	if (Visual->Mesh->GetPathName().StartsWith(TEXT("/Engine/BasicShapes/")))
-	{
-		const TCHAR* SurfacePath = TEXT("/Game/Project2090/Generated/M_2090Weathered");
-		if (FPackageName::DoesPackageExist(SurfacePath))
-		{
-			auto* Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Project2090/Generated/M_2090Weathered.M_2090Weathered"));
-			if (Surface)
-			{
-				auto* Finish = UMaterialInstanceDynamic::Create(Surface, EquipmentProp);
-				const FLinearColor Tint = Selected == EProject2090WeaponClass::AssaultRifle ? FLinearColor(0.10f,0.28f,0.24f)
-					: Selected == EProject2090WeaponClass::Shotgun ? FLinearColor(0.47f,0.19f,0.047f) : FLinearColor(0.22f,0.28f,0.39f);
-				Finish->SetVectorParameterValue(TEXT("HighColor"), Tint);
-				Finish->SetVectorParameterValue(TEXT("LowColor"), Tint * 0.15f);
-				EquipmentProp->SetMaterial(0, Finish);
-			}
-		}
-	}
 	EquipmentProp->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
 	EquipmentProp->SetRelativeTransform(EquipmentGripTransform);
 	if (Visual->bClearTorso && GetMesh()->DoesSocketExist(TEXT("pelvis")) && GetMesh()->DoesSocketExist(TEXT("spine_03")))

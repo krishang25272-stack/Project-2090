@@ -13,10 +13,14 @@
 #include "Project2090CombatComponent.h"
 #include "Project2090Audio.h"
 #include "UObject/ConstructorHelpers.h"
+#include "Brushes/SlateColorBrush.h"
+#include "Brushes/SlateRoundedBoxBrush.h"
+#include "Rendering/DrawElements.h"
 #include "Styling/CoreStyle.h"
-#include "Widgets/Layout/SBorder.h"
 #include "Widgets/Layout/SBox.h"
 #include "Widgets/Layout/SScaleBox.h"
+#include "Widgets/SLeafWidget.h"
+#include "Widgets/SOverlay.h"
 #include "Widgets/SBoxPanel.h"
 #include "Widgets/Input/SButton.h"
 #include "Widgets/Text/STextBlock.h"
@@ -26,6 +30,159 @@ namespace
 {
 	const FName MainMenuMap(TEXT("/Game/Project2090/Generated/Lvl_2090_MainMenu"));
 	const FName DepthsMap(Project2090Route::Depths);
+
+	// Static title art lives entirely in Slate. Pausing in a level draws only the
+	// contrast veil so the world stays visible beside the chapter text.
+	class SProject2090Backdrop final : public SLeafWidget
+	{
+	public:
+		SLATE_BEGIN_ARGS(SProject2090Backdrop) : _TitleScreen(false) {}
+			SLATE_ARGUMENT(bool, TitleScreen)
+		SLATE_END_ARGS()
+
+		void Construct(const FArguments& Args) { bTitleScreen = Args._TitleScreen; }
+
+	private:
+		bool bTitleScreen = false;
+		virtual FVector2D ComputeDesiredSize(float) const override { return FVector2D::ZeroVector; }
+
+		virtual int32 OnPaint(const FPaintArgs&, const FGeometry& Geometry, const FSlateRect&,
+			FSlateWindowElementList& Draw, int32 Layer, const FWidgetStyle&, bool) const override
+		{
+			const FVector2f Size(Geometry.GetLocalSize());
+			if (Size.X <= 0 || Size.Y <= 0) { return Layer; }
+			const FLinearColor Ink(0.004f, 0.009f, 0.010f);
+			if (bTitleScreen)
+			{
+				FSlateDrawElement::MakeGradient(Draw, Layer++, Geometry.ToPaintGeometry(), {
+					FSlateGradientStop(FVector2f::ZeroVector, FLinearColor(0.013f, 0.045f, 0.064f)),
+					FSlateGradientStop(Size * 0.30f, FLinearColor(0.13f, 0.23f, 0.23f)),
+					FSlateGradientStop(Size * 0.54f, FLinearColor(0.66f, 0.39f, 0.16f)),
+					FSlateGradientStop(Size, Ink) }, Orient_Horizontal);
+
+				// Relative to the mast so that circles and cables keep their shape on ultrawide displays.
+				const float Scale = FMath::Min(Size.X / 1050.f, Size.Y / 720.f);
+				const FVector2f Origin(Size.X * 0.764f, Size.Y * 0.48f);
+				const auto Quad = [&](float X, float Y, float W, float H, FLinearColor Color, bool bDisc = false)
+				{
+					static const FSlateColorBrush Solid(FLinearColor::White);
+					static const FSlateRoundedBoxBrush Disc(FLinearColor::White);
+					const auto& Brush = bDisc ? static_cast<const FSlateBrush&>(Disc) : static_cast<const FSlateBrush&>(Solid);
+					const auto Offset = Origin + FVector2f(X, Y) * Scale;
+					FSlateDrawElement::MakeBox(Draw, Layer, Geometry.ToPaintGeometry(FVector2f(W,H) * Scale, FSlateLayoutTransform(Offset)),
+						&Brush, ESlateDrawEffect::None, Color);
+				};
+				const auto Stroke = [&](TArray<FVector2f> Points, float Width, FLinearColor Color)
+				{
+					for (auto& P : Points) { P = Origin + P * Scale; }
+					FSlateDrawElement::MakeLines(Draw, Layer, Geometry.ToPaintGeometry(), MoveTemp(Points),
+						ESlateDrawEffect::None, Color, true, Width * Scale);
+				};
+				for (int32 Radius = 198; Radius > 105; Radius -= 12)
+				{
+					Quad(-48 - Radius, -52 - Radius, 2 * Radius, 2 * Radius, FLinearColor(1.f, .55f, .20f, .026f), true);
+				}
+				Quad(-152, -156, 208, 208, FLinearColor(1.f, .70f, .33f), true);
+				// Distant silhouettes cross the negative space above the skyline.
+				for (FVector2f Bird : {FVector2f(-183,-114),FVector2f(-222,-96),FVector2f(-149,-88),
+					FVector2f(-129,-116),FVector2f(-201,-77)})
+				{
+					const float S = Bird.Y < -100 ? .8f : .47f;
+					Stroke({Bird+FVector2f(-11,-3)*S,Bird+FVector2f(-6,-3)*S,Bird,
+						Bird+FVector2f(4,-5)*S,Bird+FVector2f(10,-7)*S},1.7f*S,Ink);
+				}
+				++Layer;
+				FRandomStream Noise(2090);
+				FRandomStream Windows(2091);
+				const float Width = Size.X / Scale;
+				const float Bottom = Size.Y * .52f / Scale;
+				const auto Skyline = [&](float Baseline, float Relief, float Span, FLinearColor Shade)
+				{
+					for (float X = -.77f * Width; X < .24f * Width;)
+					{
+						const float W = Noise.FRandRange(.45f, 1.4f) * Span;
+						const float Y = Baseline - Noise.FRandRange(.12f, 1.f) * Relief;
+						Quad(X, Y, W + 1, Bottom - Y, Shade);
+						Quad(X + W * .13f, Y - 6, W * .45f, 7, Shade);
+						if (Noise.FRand() < .4f) { Quad(X + W * .29f, Y - 24, 1, 20, Shade); }
+						Quad(X, Y, W * .23f, Bottom - Y, FLinearColor(.002f,.009f,.011f,.2f));
+						if (X > -.4f * Width && Windows.FRand() < .55f)
+						{
+							const float RowY = Y + Windows.RandRange(1, 6) * 9.f;
+							for (float Step = W*.28f; Step < W-4; Step+=6)
+							{
+								if (Windows.FRand() < .66f)
+								{
+									Quad(X+Step, RowY, 3, 4, FLinearColor(.78f,.46f,.18f,.19f));
+								}
+							}
+						}
+						X += W;
+					}
+					++Layer;
+				};
+				Skyline(96, 116, 32, FLinearColor(.16f, .185f, .16f));
+				Skyline(184, 155, 46, FLinearColor(.046f, .084f, .084f));
+				const FLinearColor Steel(.012f,.026f,.027f);
+				Stroke({{-43,252}, {-5,-115}, {5,-115}, {43,252}}, 5, Steel);
+				for (int32 I = 0; I < 10; ++I)
+				{
+					const float Y = -110 + I * 36.f;
+					const float R = 5.f + I * 3.7f;
+					Stroke({{-R,Y}, {R,Y}, {-R-3.7f,Y+36}, {R+3.7f,Y+36}, {-R,Y}}, 2, Steel);
+				}
+				Quad(-2,-228,4,119,Steel);
+				Quad(-22,-116,44,6,Steel);
+				Quad(-14,-166,28,4,Steel);
+				Quad(-17,-184,6,42,Steel);
+				Quad(11,-184,6,42,Steel);
+				Quad(-6,-235,12,12,FLinearColor(1.f,.20f,.025f,.23f),true);
+				Quad(-2.5f,-232,5,5,FLinearColor(1.f,.34f,.048f),true);
+				Stroke({{-15,-113}, {-175,235}}, 1, Steel);
+				Stroke({{15,-113}, {175,235}}, 1, Steel);
+				++Layer;
+				Skyline(295, 127, 87, Steel);
+				Quad(-284, 133, 6, 192, Ink);
+				Quad(-298, 142, 34, 4, Ink);
+				Quad(161, 71, 7, 174, Ink);
+				Quad(141, 86, 47, 5, Ink);
+				for (float Sag : { 0.f, 22.f })
+				{
+					TArray<FVector2f> Cable;
+					for (int32 I = 0; I <= 32; ++I)
+					{
+						const float T = I / 32.f;
+						Cable.Add(FVector2f(165 - T * 446, 88 + T * 56 + T * (1 - T) * (210 + Sag)));
+					}
+					Stroke(MoveTemp(Cable), 2, Ink);
+				}
+				++Layer;
+				FSlateDrawElement::MakeGradient(Draw, Layer++, Geometry.ToPaintGeometry(), {
+					FSlateGradientStop(Size * .60f, Ink.CopyWithNewOpacity(0)),
+					FSlateGradientStop(Size, Ink) }, Orient_Horizontal);
+			}
+			FSlateDrawElement::MakeGradient(Draw, Layer, Geometry.ToPaintGeometry(), {
+				FSlateGradientStop(FVector2f::ZeroVector, Ink),
+				FSlateGradientStop(Size * .37f, Ink.CopyWithNewOpacity(.96f)),
+				FSlateGradientStop(Size * .66f, Ink.CopyWithNewOpacity(bTitleScreen ? .10f : .61f)),
+				FSlateGradientStop(Size, Ink.CopyWithNewOpacity(bTitleScreen ? .06f : .18f)) }, Orient_Vertical);
+			return Layer;
+		}
+	};
+
+	const FButtonStyle* Project2090ActionStyle(bool bPrimary)
+	{
+		const auto MakeStyle = [](FLinearColor Normal, FLinearColor Hovered, FLinearColor Pressed)
+		{
+			FButtonStyle Style;
+			Style.SetNormal(FSlateColorBrush(Normal)).SetHovered(FSlateColorBrush(Hovered))
+				.SetPressed(FSlateColorBrush(Pressed)).SetNormalPadding(FMargin(0)).SetPressedPadding(FMargin(0,2,0,0));
+			return Style;
+		};
+		static const FButtonStyle Primary = MakeStyle(FLinearColor(.92f,.48f,.125f), FLinearColor(1.f,.67f,.27f), FLinearColor(.75f,.34f,.06f));
+		static const FButtonStyle Secondary = MakeStyle(FLinearColor(.022f,.041f,.043f,.90f), FLinearColor(.09f,.17f,.16f), FLinearColor(.04f,.09f,.09f));
+		return bPrimary ? &Primary : &Secondary;
+	}
 }
 
 AProject2090FrontEndMode::AProject2090FrontEndMode()
@@ -204,7 +361,7 @@ void Aproject_1_TLOUPlayerController::SetProjectMenu(EProject2090Menu NewMenu)
 	FString Story;
 	if (bMain)
 	{
-		Title = TEXT("PROJECT 2090");
+		Title = TEXT("2090");
 		Story = Project2090Route::MissingContent();
 		if (!Story.IsEmpty()) { UE_LOG(LogTemp, Error, TEXT("%s"), *Story); }
 	}
@@ -253,34 +410,53 @@ void Aproject_1_TLOUPlayerController::SetProjectMenu(EProject2090Menu NewMenu)
 		Title = TEXT("Game complete");
 		Story = TEXT("PROJECT 2090     /     The Last Signal\n\nResearch log delivered. All three chapters complete.");
 	}
-	const FSlateFontInfo Heading = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 34);
-	const FSlateFontInfo Body = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 16);
+	const FLinearColor Paper(.91f, .89f, .79f);
+	const FLinearColor Amber(.95f, .52f, .16f);
+	FString Section = bMain ? TEXT("PROJECT") : TEXT("PROJECT  2090");
+	if (bIntro && Route)
+	{
+		Section = FString::Printf(TEXT("CHAPTER  %02d"), !bUnderground ? 1 : Route->IsFinalChapter() ? 3 : 2);
+		Title = Title.Mid(2).TrimStart();
+	}
+	else if (NewMenu == EProject2090Menu::Pause && Route) { Section = Route->ChapterName().ToUpper(); }
+	FSlateFontInfo Kicker = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), bMain ? 18 : 11);
+	Kicker.LetterSpacing = bMain ? 520 : 185;
+	FSlateFontInfo Heading = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), bMain ? 96 : 32);
+	Heading.LetterSpacing = bMain ? 14 : -16;
+	const auto Body = FCoreStyle::GetDefaultFontStyle(TEXT("Regular"), 15);
+	const auto ActionFont = FCoreStyle::GetDefaultFontStyle(TEXT("Bold"), 14);
 	const TSharedRef<SVerticalBox> Content = SNew(SVerticalBox);
-	Content->AddSlot().AutoHeight().Padding(0, 0, 0, 16)
+	Content->AddSlot().AutoHeight().Padding(bMain ? 6.f : 2.f, 0, 0, bMain ? -15.f : 5.f)
 	[
-		SNew(STextBlock).Font(Heading).ColorAndOpacity(FLinearColor(0.83f, 0.91f, 0.88f))
+		SNew(STextBlock).Font(Kicker).ColorAndOpacity(Amber).Text(FText::FromString(Section))
+	];
+	Content->AddSlot().AutoHeight().Padding(0, 0, 0, bMain ? 29.f : 20.f)
+	[
+		SNew(STextBlock).Font(Heading).WrapTextAt(510.f).ColorAndOpacity(Paper)
 		.Text(FText::FromString(Title))
 	];
 	if (!Story.IsEmpty())
 	{
-		Content->AddSlot().AutoHeight().Padding(0, 0, 0, 22)
+		Content->AddSlot().AutoHeight().Padding(0, 0, 0, 30)
 		[
-			SNew(STextBlock).Font(Body).WrapTextAt(510.0f).ColorAndOpacity(FLinearColor(0.75f, 0.82f, 0.79f))
+			SNew(STextBlock).Font(Body).WrapTextAt(490.f).LineHeightPercentage(1.18f)
+			.ColorAndOpacity(FLinearColor(.80f, .85f, .80f))
 			.Text(FText::FromString(Story))
 		];
 	}
 	TSharedPtr<SButton> FirstButton;
-	const auto Button = [this, &Content, &Body, &FirstButton](const FText& Text, EProject2090MenuChoice Choice)
+	const auto Button = [this, &Content, &ActionFont, &FirstButton, Paper](const FText& Text, EProject2090MenuChoice Choice)
 	{
+		const bool bPrimary = !FirstButton;
 		TSharedPtr<SButton> Control;
-		Content->AddSlot().AutoHeight().Padding(0, 0, 0, 7).HAlign(HAlign_Left)
+		Content->AddSlot().AutoHeight().Padding(0, 0, 0, 6).HAlign(HAlign_Left)
 		[
-			SNew(SBox).MinDesiredWidth(205.0f)
+			SNew(SBox).MinDesiredWidth(302.f).MinDesiredHeight(46.f)
 			[
-				SAssignNew(Control,SButton).ContentPadding(FMargin(16, 8))
-				.ButtonColorAndOpacity(FLinearColor(0.20f,0.34f,0.32f))
+				SAssignNew(Control,SButton).ButtonStyle(Project2090ActionStyle(bPrimary))
+				.ContentPadding(FMargin(19, 8)).HAlign(HAlign_Left).VAlign(VAlign_Center)
 				.OnClicked_Lambda([this, Choice] { ChooseMenuAction(Choice); return FReply::Handled(); })
-				[ SNew(STextBlock).Font(Body).ColorAndOpacity(FLinearColor::White).Text(Text) ]
+				[ SNew(STextBlock).Font(ActionFont).ColorAndOpacity(bPrimary ? FLinearColor(.009f,.014f,.013f) : Paper).Text(Text) ]
 			]
 		];
 		if (!FirstButton) { FirstButton = Control; }
@@ -319,12 +495,21 @@ void Aproject_1_TLOUPlayerController::SetProjectMenu(EProject2090Menu NewMenu)
 		Button(NSLOCTEXT("Project2090", "Restart", "Restart checkpoint"), EProject2090MenuChoice::Restart);
 		Button(NSLOCTEXT("Project2090", "MainMenu", "Main Menu"), EProject2090MenuChoice::MainMenu);
 	}
-	ProjectMenuWidget = SNew(SBorder)
-		.HAlign(HAlign_Center).VAlign(VAlign_Center)
-		.BorderImage(FCoreStyle::Get().GetBrush("WhiteBrush"))
-		.BorderBackgroundColor(FLinearColor(0.014f, 0.024f, 0.025f, 0.98f))
-		[ SNew(SScaleBox).Stretch(EStretch::ScaleToFit).StretchDirection(EStretchDirection::DownOnly)
-			[ SNew(SBox).Padding(28).MinDesiredWidth(610)[ Content ] ] ];
+	const bool bFrontEnd = bMain || (bSettings && SettingsParent == EProject2090Menu::Main);
+	ProjectMenuWidget = SNew(SOverlay)
+		+ SOverlay::Slot()
+		[
+			SNew(SProject2090Backdrop).Visibility(EVisibility::HitTestInvisible).TitleScreen(bFrontEnd || (bIntro && !bUnderground))
+		]
+		+ SOverlay::Slot()
+		[
+			SNew(SScaleBox).Stretch(EStretch::ScaleToFit).HAlign(HAlign_Center).VAlign(VAlign_Center)
+			[
+				SNew(SBox).WidthOverride(1280.f).HeightOverride(720.f)
+				.Padding(FMargin(120, 24, 0, 24)).HAlign(HAlign_Left).VAlign(VAlign_Center)
+				[ SNew(SBox).WidthOverride(510.f)[ Content ] ]
+			]
+		];
 	Viewport->AddViewportWidgetContent(ProjectMenuWidget.ToSharedRef(), 100);
 	bShowMouseCursor = true;
 	FInputModeGameAndUI MenuInput;

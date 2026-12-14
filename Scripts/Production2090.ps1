@@ -12,9 +12,14 @@ param(
     [ValidateSet('City','Depths','Both')]
     [string] $Chapter = 'Both',
     [switch] $Render,
+    [switch] $Showcase,
     [string] $Engine = (Join-Path $env:USERPROFILE 'Epic Games\UE_5.8\Engine')
 )
 $ErrorActionPreference = 'Stop'
+if ($Showcase) {
+    if ($Step -notin 'TestEditor','CheckPackage' -or $Chapter -eq 'Depths') { throw 'Showcase requires a production city test.' }
+    $Render = $true
+}
 $root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
 $project = Join-Path $root 'project_1_TLOU.uproject'
 $saved = Join-Path $root 'Saved'
@@ -24,6 +29,10 @@ $core = @('Project2090/Generated/Lvl_2090_MainMenu.umap',
     'QuantumCharacter/Mesh/SKM_QuantumCharacter.uasset',
     'Project2090/Generated/ABP_2090EquipmentLayer.uasset',
     'Project2090/Generated/M_2090Weathered.uasset',
+    'Project2090/Generated/M_2090FieldFinish.uasset',
+    'Project2090/Generated/SM_2090_Vesper.uasset',
+    'Project2090/Generated/SM_2090_Cinder.uasset',
+    'Project2090/Generated/SM_2090_Halo.uasset',
     'Project2090/Generated/M_InfectedOrganic.uasset',
     'Project2090/Generated/SM_InfectedNodule.uasset')
 if ($Step -ne 'CheckPackage') {
@@ -83,7 +92,10 @@ foreach ($item in $cases) {
         "-ExecCmds=Automation RunTests $test",'-TestExit=Automation Test Queue Empty')
     if ($Render) {
         $options += @('-RenderOffscreen','-Windowed','-ForceRes','-ResX=1920','-ResY=1080')
-        if ($item -eq 'City') { $options += '-ProductionCapture' } elseif ($item -eq 'Depths') { $options += '-CampaignCapture' }
+        if ($item -eq 'City') {
+            $options += '-ProductionCapture'
+            if ($Showcase) { $options += '-Showcase2090' }
+        } elseif ($item -eq 'Depths') { $options += '-CampaignCapture' }
     } else { $options += '-nullrhi' }
     Write-Host "Running $test with log $log"
     if ($useEditor) {

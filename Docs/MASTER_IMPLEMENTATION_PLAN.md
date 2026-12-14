@@ -1,12 +1,56 @@
 # Project 2090 implementation record
 
+## Character and presentation polish, 15 December 2026
+
+**Current Windows launcher**
+
+`C:\GameDev\project_1_TLOU\Saved\Production-Shipping-20261215-000517\Windows\project_1_TLOU.exe`
+
+Keep the Windows folder together. Open the launcher and choose **New Game** to begin in the original city or **Continue** to use a valid existing checkpoint. The lower-right display shows all three inventory presets. This archive supersedes the 14 December builds. No new imports, downloads or manual assignments are needed here.
+
+Three project-owned fictional designs replace the temporary sphere, cylinder and cube on the existing campaign character. Vesper has a split teal silhouette, Cinder has an amber hexagonal pattern and Halo has a compact ivory shell and a blue arc. The inventory strip shows all three numbered slots, distinct shapes, the active selection and the existing counters. The underlying preset behavior, input bindings, resources, objectives, saves and authored maps remain unchanged.
+
+The main menu now uses an original layered skyline and relay illustration. The first briefing uses the same artwork so travel cannot leave a blurred first frame behind the text. Other story screens and pause use a translucent backdrop. The gameplay display has a chapter heading, distance marker with directional arrows, contextual prompt, segmented health and exposure bars and inventory. Each label is sized for the output resolution.
+
+### Visual changes by file
+
+Source file entries below are relative to Source/project_1_TLOU. All four new Unreal assets live under Content/Project2090/Generated.
+
+| File | Change |
+| --- | --- |
+| Project2090BuildPropsCommandlet.h and Project2090BuildPropsCommandlet.cpp | Editor generator for the original meshes and finish. Uses the full static mesh build, checks bounds before saving and preserves existing packages by default. |
+| M_2090FieldFinish.uasset | Shared material with vertex colour, surface grain, specular variation and luminous accents. |
+| SM_2090_Vesper.uasset | Teal double-fin silhouette with worn edges and inset light strips. |
+| SM_2090_Cinder.uasset | Wider amber silhouette with a seven-cell pattern. |
+| SM_2090_Halo.uasset | Compact ivory and cobalt silhouette with a luminous arc. |
+| project_1_TLOUCharacter.cpp | Resolves the three looks on spawn and retry, replacing only missing and template visuals. Artist-supplied mesh overrides retain their own transforms. |
+| Project2090EquipmentAnimation.cpp | Blends a short change of pose into the existing hand animation when the active model changes. |
+| Project2090HUD.cpp | Draws the three-slot inventory, icons, waypoint, chapter, prompts and status displays. |
+| project_1_TLOUPlayerController.cpp | Draws the skyline and restyles the main, pause, settings and chapter menus. |
+| project_1_TLOU.cpp | Includes the three meshes and material in production cooking. |
+| Tests/Project2090ProductionTest.cpp | Checks mesh identity, visibility, attachment and finite bounds on all three selections, then the first model on retry and metro travel. Optional showcase captures use a temporary portrait camera. |
+| Scripts/Production2090.ps1 | Requires the four new packages in both the local checkout and archive manifest. Adds the optional -Showcase test flag. |
+| Config/DefaultScalability.ini | Increases High and Epic texture budgets to 1536 and 1792 MiB after a cold city briefing exceeded 1280 MiB by 170 MiB. VRAM limiting stays on. |
+| Docs/MASTER_IMPLEMENTATION_PLAN.md | Records delivery, tests and remaining review work. |
+
+To repeat the visual check after source changes, compile the Development Editor target and run `Scripts\Production2090.ps1 TestEditor -Showcase`. It uses a fresh save profile and captures the menu, briefing, normal camera, three temporary portrait views and later areas. No manual mesh assignment is required. The new assets are tracked through Git LFS. The existing city and Quantum dependencies still require the original local installation.
+
+### Verification of the new visuals
+
+- Win64 Shipping built and packaged with zero cook errors and warnings. The log is `Saved/Logs/Production-Shipping-20261215-000517-UAT.log`. The archive manifest includes all four new assets plus Quantum, the original city, menu and Depths. Both preview maps remain development-only. The Shipping launcher opened a responsive game window, wrote GameUserSettings.ini to the isolated `Saved/ProductionBoot-20261215-000943754` profile and exited normally with code 0. Its first launch was slow under concurrent test load. This check covered startup and shutdown. The gameplay tests below ran with the editor game executable.
+- Both editor game processes under `Saved/ProductionCheck-20261215-000913404` passed the settings and restart tests. Write.log and Read.log show six preference changes surviving restart and Continue returning to the original city at relay discovery.
+- The first fast mesh build produced invalid bounds on reload. The editor generator now fully loads a previous revision before an explicit regeneration, uses the full static mesh builder and checks the result against the source geometry. The first replacement read the previous Halo package with a warning, then wrote all three corrected meshes. Subsequent game launches passed the bounds checks. The generator only targets the new art and leaves existing files alone by default.
+- Visual review caught a frozen city background, a transient texture warning during briefing and a Canvas font that measured correctly but drew blank in the HUD. The final artwork, texture budget and UFont-backed text are visible in `Saved/ProductionCheck-20261215-000411486`. Open `Review.html` inside this directory for a local gallery of all eight final captures. It uses the original PNGs under Saved/Screenshots/WindowsEditor. Gallery navigation logic and image paths were checked separately.
+- `Saved/Logs/Project2090FieldArtEditor7.log` records the successful Win64 Development Editor build. City.log and Depths.log next to the gallery record two passing game tests. They cover the menu, Quantum, three model switches and return to Vesper, seven connected navigation landmarks, retry, the metro, resources, three later checkpoints, the uplink and ending. The tests reposition the character and complete encounters programmatically. They ran offscreen without sound.
+- The final editor game samples at 1920×1080 High, 87% internal scale, averaged 48.3 FPS on the street, 115.7 FPS in the tunnel and 116.0 FPS in the hall. Each is about five seconds long. These are editor measurements. Packaging was active during the later samples. The city remains below the 60 FPS target. A timed Shipping playthrough with sound, input, moving camera, hand contact during locomotion and sustained performance checks remains open.
+
 ## Production environment restoration, 14 December 2026
 
 **Use the original workspace for the current campaign.** The older P90 executable paths and performance numbers in the historical record belong to the rejected short preview. They do not represent the restored city. Do not distribute or use those archives for playtesting the production route.
 
 ### Launch the restored route
 
-For standalone play, open `C:\GameDev\project_1_TLOU\Saved\Production-Shipping-20261214-233612\Windows\project_1_TLOU.exe`. Keep the Windows directory together. Start the launcher normally and select **New Game** without adding any arguments. No editor binding is required on this machine.
+The restored build from 14 December predates the new inventory models and menu. Its launcher is `C:\GameDev\project_1_TLOU\Saved\Production-Shipping-20261214-233612\Windows\project_1_TLOU.exe`. For the updated version see the 15 December entry above.
 
 The Development launcher used for automated city verification is `C:\GameDev\project_1_TLOU\Saved\Production-Development-20261214-233422\Windows\project_1_TLOU.exe`. The steps below are for running from source.
 
@@ -146,7 +190,7 @@ The isolated editor compiled in UE 5.8.4. The first Generate run produced Lvl_20
 - Movement requires two licensed non-additive in-place AnimSequence loops, crouch idle and crouch walk, on /Game/Characters/Mannequins/Meshes/SK_Mannequin. Open /Game/ThirdPerson/Blueprints/BP_ThirdPersonCharacter > Class Defaults > Project 2090 > Crouch and set Crouch Idle Animation and Crouch Move Animation. Compile and test sideways and reverse motion in the Intro map. Keep the existing post-process BP.
 - Import permitted 48 kHz 16-bit PCM WAV takes in Content Browser > /Game/Project2090/Audio/Recorded. Use mono for spatial cues, stereo for beds and UI. Name 2–8 takes per group Step_Walk_01, Step_Run_01, Step_Sprint_01, Step_Crouch_01, Step_Land_01, Step_Jump_01 and Step_Cloth_01, incrementing the last two digits. Four or more steps per gait are preferable. Add FX_ActionA, FX_ActionB, FX_ActionC for the fictional presets and UI_Pause and UI_Transition for menus. Other overrides use existing base names including Bed_City, Bed_Underground, World_CreakA/B, Creature1/2_Step, Creature1/2_Shift, Creature1/2_CloakLoop, Creature3_Step, Creature3_Presence, the FX and UI cues. Include outdoor wind and distant activity in the city bed. Leave the original waves in place.
 - For each imported Sound Wave use Details > Attenuation Settings and Concurrency Set. Assign the corresponding Audio/SA_ and SC_ assets for Steps, Effects, Creature, CreatureLoop or World. Cloth uses SA_Steps and SC_Effects. UI uses SC_Interface and beds use SC_Ambience, both without spatial attenuation. Enable Looping only on beds, presence and cloak loops. Check in headphones on both maps. Reverb and source recordings still need a listening pass. Use only assets with permission for processing, game distribution and the intended repository.
-- In BP_ThirdPersonCharacter > Class Defaults search Equipment Props. The three entries can accept approved, nonfunctional original art in Mesh. Check silhouette and hand contact with each switch. The current basic shapes remain temporary. Importing licensed art locally does not grant permission to redistribute raw assets.
+- The current production build supplies all three inventory meshes. Check the silhouettes and both hands in motion, including sprint, crouch, changes between slots and retry. To override a design later, use BP_ThirdPersonCharacter > Class Defaults > Equipment Props. Each Mesh entry accepts approved, nonfunctional original art. A blank entry resolves the project-owned default on spawn.
 
 ## Files changed since cc7237d
 
@@ -237,7 +281,7 @@ The first two p99 intervals exceed the 16.67 ms budget. The samples exclude user
 | 7. The Last Signal | Complete | Archive, hall encounter, final transmission, ending and completion screen. |
 | 8. Progression | Complete | The automated segments cover the twelve objectives, travel and menu return. Normal playtime remains unmeasured. |
 | 9. Resources | Complete | Ordered one-use mask, replacement filter, log, recovery, meter and interaction feedback. |
-| 10. Equipment | Partially complete | Colour, pose and HUD distinctions. Placeholder geometry awaits approved visual meshes. |
+| 10. Equipment | Complete | Vesper, Cinder and Halo have distinct original meshes, finishes and HUD symbols. Confirm finger contact during a full playthrough. |
 | 11. Presentation | Partially complete | Story and chapter cards implement the opening and ending. Final pacing and scene quality require a human review. |
 | 12. UI and settings | Partially complete | Menu, HUD, pause and six preference checks passed. Display modes, apply and Quit still require a windowed playthrough. |
 | 13. Checkpoints | Complete | Original city Continue across two processes, later disk reads, retry, fresh state and finished-slot handling passed. Verify quitting and continuing from the Shipping UI manually. |
