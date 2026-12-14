@@ -3,7 +3,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory, Position = 0)]
-    [ValidateSet('Stage','Sync','Editor','Test','Package')]
+    [ValidateSet('Stage','Sync','Editor','Generate','Test','Package')]
     [string] $Step,
     [ValidatePattern('^P[0-9]{2,5}$')]
     [string] $StageName = 'P90',
@@ -50,8 +50,12 @@ function Copy-ProjectFile([string] $relative) {
     }
     $dest = [IO.FileInfo]::new($to)
     if (!$dest.Exists -or $source.Length -ne $dest.Length -or $source.LastWriteTimeUtc -ne $dest.LastWriteTimeUtc) {
+        if ($dest.Exists -and $source.Length -eq $dest.Length -and
+            (Get-FileHash -LiteralPath $from).Hash -eq (Get-FileHash -LiteralPath $to).Hash) { return }
         [void][IO.Directory]::CreateDirectory($dest.DirectoryName)
         [IO.File]::Copy($from, $to, $true)
+        # A staged source change can predate an object produced by a running build.
+        if ($relative -like 'Source/*') { [IO.File]::SetLastWriteTimeUtc($to, [DateTime]::UtcNow) }
     }
 }
 
@@ -105,8 +109,20 @@ Assert-PlainPath $stagedProject
 if (!(Test-Path -LiteralPath $stagedProject -PathType Leaf)) { throw 'Missing staged project.' }
 $batch = Join-Path $Engine 'Build\BatchFiles'
 if ($Step -eq 'Editor') {
-    & (Join-Path $batch 'Build.bat') project_1_TLOUEditor Win64 Development "-Project=$stagedProject" -WaitMutex -NoHotReloadFromIDE
+    & (Join-Path $batch 'Build.bat') project_1_TLOUEditor Win64 Development "-Project=$stagedProject" -WaitMutex -NoEngineChanges -NoHotReloadFromIDE -MaxParallelActions=3
     if ($LASTEXITCODE -ne 0) { throw "Editor build exited with $LASTEXITCODE" }
+} elseif ($Step -eq 'Generate') {
+    $editor = Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe'
+    $log = Join-Path $stage ("Depths-{0}.log" -f (Get-Date -Format yyyyMMdd-HHmmssfff))
+    & $editor $stagedProject -run=Project2090BuildDepths -unattended -nop4 -nosplash -nullrhi -nosound -NoCrashReports "-abslog=$log"
+    if ($LASTEXITCODE -ne 0 -or !(Select-String -LiteralPath $log -Pattern 'Depths navigation verified' -Quiet)) {
+        throw "Map generation or navigation verification failed. See $log"
+    }
+    foreach ($asset in @('Lvl_2090_Depths.umap','M_2090Weathered.uasset')) {
+        $path = Join-Path $stage "Content\Project2090\Generated\$asset"
+        if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Missing generated asset $path" }
+    }
+    Write-Host "Map and material verified under $stage. See $log"
 } elseif ($Step -eq 'Package') {
     $archive = Join-Path $saved ("{0}-{1}-{2}" -f $StageName, $Configuration, (Get-Date -Format yyyyMMdd-HHmmss))
     if (Test-Path -LiteralPath $archive) { throw "Archive already exists at $archive" }
@@ -125,6 +141,8 @@ if ($Step -eq 'Editor') {
         'Project2090.Gameplay.InfectedAppearance' = 'Lvl_2090_Intro'
         'Project2090.Gameplay.MissionSmoke'   = 'Lvl_2090_TestMission'
         'Project2090.Audio.Smoke'             = 'Lvl_2090_Intro'
+        'Project2090.Audio.Variants'          = 'Lvl_2090_Intro'
+        'Project2090.Campaign.Depths'         = 'Lvl_2090_Depths'
     }
     if (!$Tests) { $Tests = @($defaults.Keys) }
     $failed = @()
@@ -134,9 +152,15 @@ if ($Step -eq 'Editor') {
         if (!$map -or $map -notmatch '^Lvl_(2090|02|03|ThirdPerson)[A-Za-z0-9_]*$') { throw "Supply -TestMap for $test" }
         $level = if ($map -eq 'Lvl_ThirdPerson') { "/Game/ThirdPerson/$map" } else { "/Game/Project2090/Generated/$map" }
         $log = Join-Path $stage ("{0}-{1}.log" -f $test, (Get-Date -Format yyyyMMdd-HHmmssfff))
-        $options = @($stagedProject,$level,'-game','-unattended','-nop4','-nosplash','-Project2090UseIntroPreview',
+        $options = @($stagedProject,$level,'-game','-NoCrashReports','-NoTrace',"-UserDir=$stage\Saved\Checks\$test",'-unattended','-nop4','-nosplash','-Project2090UseIntroPreview',
             "-ExecCmds=Automation RunTests $test",'-TestExit=Automation Test Queue Empty',"-abslog=$log")
-        if ($Render) { $options += '-RenderOffscreen' } else { $options += '-nullrhi' }
+        if ($test -eq 'Project2090.Gameplay.InfectedSmoke') { $options += '-ini:Engine:[/Script/NavigationSystem.RecastNavMesh]:RuntimeGeneration=Dynamic' }
+        if ($Render) {
+            $options += @('-ResX=1920','-ResY=1080','-Windowed')
+            if ($test -eq 'Project2090.Campaign.Depths') { $options += '-CampaignCapture' }
+            if ($test -eq 'Project2090.Batch4.IntroSmoke') { $options += '-Batch4Capture' }
+        }
+        if ($Render -or $test -eq 'Project2090.Audio.Smoke') { $options += '-RenderOffscreen' } else { $options += '-nullrhi' }
         if ($test -notlike 'Project2090.Audio.*') { $options += '-nosound' }
         Write-Host "Testing $test on $level. Log at $log"
         & (Join-Path $Engine 'Binaries\Win64\UnrealEditor-Cmd.exe') @options

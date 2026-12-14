@@ -47,7 +47,7 @@ enum class EProject2090ResponseZone : uint8
 	Armoured
 };
 
-USTRUCT(BlueprintType)
+USTRUCT(BlueprintType, meta=(ScriptName="Project2090ResponseRegion"))
 struct FProject2090ResponseZone
 {
 	GENERATED_BODY()

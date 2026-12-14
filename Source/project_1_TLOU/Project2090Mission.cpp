@@ -1,4 +1,7 @@
 #include "Project2090Mission.h"
+#include "Project2090Scenery.h"
+#include "Misc/PackageName.h"
+#include "Sound/SoundBase.h"
 
 #include "Components/BoxComponent.h"
 #include "Components/AudioComponent.h"
@@ -17,6 +20,7 @@
 void AProject2090IntroGameMode::StartPlay()
 {
 	Super::StartPlay();
+	FProject2090Scenery(*GetWorld()).Build(IsA<AProject2090DepthsGameMode>());
 	USoundBase* Bed = AmbientLoop ? AmbientLoop.Get() : Project2090Audio::Sound(
 		bUseUndergroundAmbience ? TEXT("Bed_Underground") : TEXT("Bed_City"));
 	if (Bed)
@@ -115,6 +119,16 @@ void AProject2090MissionGameMode::StartPlay()
 		return A.Order == B.Order ? A.ObjectiveId.LexicalLess(B.ObjectiveId) : A.Order < B.Order;
 	});
 	Super::StartPlay();
+	bCampaignSave = IsA<AProject2090IntroGameMode>() && UGameplayStatics::HasOption(OptionsString, TEXT("Campaign2090"));
+	if (bCampaignSave && UGameplayStatics::HasOption(OptionsString, TEXT("Resume2090")))
+	{
+		RestoreProgress();
+	}
+	else if (bCampaignSave)
+	{
+		WriteProgress(NAME_None);
+	}
+	GetWorldTimerManager().SetTimerForNextTick(this, &AProject2090MissionGameMode::CheckActiveOverlap);
 }
 
 void AProject2090MissionGameMode::FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation)
@@ -159,6 +173,7 @@ bool AProject2090MissionGameMode::CompleteObjective(FName ObjectiveId)
 	{
 		CheckpointProgress = CompletedObjectives;
 		CheckpointTransform = Objective->GetCheckpointTransform();
+		WriteProgress(ObjectiveId);
 	}
 	if (CompletedObjectives == Objectives.Num())
 	{
@@ -167,7 +182,9 @@ bool AProject2090MissionGameMode::CompleteObjective(FName ObjectiveId)
 	else
 	{
 		OnMissionUpdated.Broadcast();
+		GetWorldTimerManager().SetTimerForNextTick(this, &AProject2090MissionGameMode::CheckActiveOverlap);
 	}
+	OnRouteAdvanced(*Objective);
 	return true;
 }
 
@@ -222,6 +239,7 @@ void AProject2090MissionGameMode::RestartFromCheckpoint()
 		CheckpointProgress = 0;
 	}
 	CompletedObjectives = CheckpointProgress;
+	OnRouteRestored();
 	for (int32 Index = 0; Index < Objectives.Num(); ++Index)
 	{
 		if (IsValid(Objectives[Index]))
@@ -248,6 +266,24 @@ void AProject2090MissionGameMode::RestartFromCheckpoint()
 		MissionState = EProject2090MissionState::Active;
 	}
 	OnMissionUpdated.Broadcast();
+	GetWorldTimerManager().SetTimerForNextTick(this, &AProject2090MissionGameMode::CheckActiveOverlap);
+}
+
+void AProject2090MissionGameMode::CheckActiveOverlap()
+{
+	if (auto* Zone = GetCurrentObjective())
+	{
+		Zone->CheckPlayerInside();
+	}
+}
+
+void AProject2090MissionZone::CheckPlayerInside()
+{
+	APawn* Player = UGameplayStatics::GetPlayerPawn(this, 0);
+	if (Player && Trigger->IsOverlappingActor(Player))
+	{
+		BeginObjectiveOverlap(Trigger, Player, nullptr, 0, false, FHitResult());
+	}
 }
 
 AProject2090MissionZone::AProject2090MissionZone()

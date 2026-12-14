@@ -232,6 +232,15 @@ bool FProject2090IntroTest::RunTest(const FString& Parameters)
 	{
 		TestEqual(TEXT("Evacuation completes the intro"), Mission->GetMissionState(), EResult::Victory);
 		TestEqual(TEXT("All five objectives completed"), Mission->GetCompletedObjectives(), 5);
+		TestEqual(TEXT("The descent replaces the old replay screen"), Controller->GetProjectMenu(), EMenu::Descent);
+		TestTrue(TEXT("Continue enters the metro"), Controller->ChooseMenuAction(EChoice::Continue));
+	});
+	IntroStep(1.f, [this]
+	{
+		const auto* Underground = CurrentProjectController();
+		TestTrue(TEXT("City travel loads the underground chapter and briefing"), Underground
+			&& Underground->GetWorld()->GetAuthGameMode<AProject2090DepthsGameMode>()
+			&& Underground->GetProjectMenu() == EProject2090Menu::Introduction);
 	});
 	return true;
 }
@@ -252,23 +261,42 @@ bool FProject2090FrontEndTest::RunTest(const FString& Parameters)
 		AddError(TEXT("Run the front-end smoke test with -Project2090UseIntroPreview."));
 		return false;
 	}
+	TestTrue(TEXT("Settings open from menu"), Controller->ChooseMenuAction(EProject2090MenuChoice::Settings));
+	TestTrue(TEXT("Back restores menu"), Controller->ChooseMenuAction(EProject2090MenuChoice::Back));
 	TestTrue(TEXT("Play starts the intro"), Controller->ChooseMenuAction(EProject2090MenuChoice::Play));
 	IntroStep(1.0f, [this]
 	{
 		auto* NewController = CurrentProjectController();
 		if (TestTrue(TEXT("Play traveled to the generated intro"), NewController
-			&& NewController->GetWorld()->GetAuthGameMode<AProject2090IntroGameMode>()))
+			&& NewController->GetPawn() && NewController->GetWorld()->GetAuthGameMode<AProject2090IntroGameMode>()))
 		{
 			TestEqual(TEXT("Travel opens the mission briefing"), NewController->GetProjectMenu(), EProject2090Menu::Introduction);
 			NewController->ChooseMenuAction(EProject2090MenuChoice::Continue);
+			NewController->GetPawn()->SetActorLocation(FVector(-1680,0,100), false, nullptr, ETeleportType::TeleportPhysics);
+			const auto* Save = UProject2090Progress::Read();
+			TestTrue(TEXT("The city checkpoint is persisted"), Save && Save->Checkpoint == TEXT("IntroCheckpoint"));
 			NewController->ToggleProjectPause();
+			TestTrue(TEXT("Settings open from pause"), NewController->ChooseMenuAction(EProject2090MenuChoice::Settings));
+			TestTrue(TEXT("Back restores pause"), NewController->ChooseMenuAction(EProject2090MenuChoice::Back));
 			TestTrue(TEXT("Main Menu action travels back"), NewController->ChooseMenuAction(EProject2090MenuChoice::MainMenu));
 		}
 	});
 	IntroStep(1.0f, [this]
 	{
-		const auto* MenuController = CurrentProjectController();
-		TestTrue(TEXT("Main Menu is restored after travel"), MenuController && MenuController->GetProjectMenu() == EProject2090Menu::Main);
+		auto* MenuController = CurrentProjectController();
+		if (TestTrue(TEXT("Main Menu is restored after travel"), MenuController && MenuController->GetProjectMenu() == EProject2090Menu::Main))
+		{
+			TestTrue(TEXT("Continue loads the saved city"), MenuController->ChooseMenuAction(EProject2090MenuChoice::Load));
+		}
+	});
+	IntroStep(1.f, [this]
+	{
+		auto* Resumed = CurrentProjectController();
+		auto* Mode = Resumed ? Resumed->GetWorld()->GetAuthGameMode<AProject2090IntroGameMode>() : nullptr;
+		TestTrue(TEXT("Continue resumes the checkpoint with its next objective"), Mode && Resumed->GetPawn()
+			&& Mode->GetCompletedObjectives() == 1 && Mode->GetCurrentObjective()
+			&& Mode->GetCurrentObjective()->ObjectiveId == TEXT("IntroDiscovery")
+			&& FMath::Abs(Resumed->GetPawn()->GetActorLocation().X + 1745.) < 25.);
 	});
 	return true;
 }

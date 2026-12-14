@@ -6,6 +6,8 @@
 #include "Project2090CombatComponent.h"
 #include "Project2090HealthComponent.h"
 #include "Project2090Mission.h"
+#include "Project2090Settings.h"
+#include "project_1_TLOUPlayerController.h"
 #include "project_1_TLOUCharacter.h"
 
 void AProject2090HUD::DrawHUD()
@@ -18,6 +20,8 @@ void AProject2090HUD::DrawHUD()
 		return;
 	}
 
+	const auto* Controller = Cast<Aproject_1_TLOUPlayerController>(PlayerOwner);
+	if (Controller && Controller->GetProjectMenu() != EProject2090Menu::None) { return; }
 	const float CenterX = Canvas->ClipX * 0.5f;
 	const float CenterY = Canvas->ClipY * 0.5f;
 	const FLinearColor TextColor = FLinearColor::White;
@@ -44,16 +48,48 @@ void AProject2090HUD::DrawHUD()
 		}
 		if (const AProject2090MissionZone* Objective = Mission->GetCurrentObjective())
 		{
-			const FString Heading = FString::Printf(TEXT("Objective %d / %d"),
+			const auto* Route = Cast<AProject2090IntroGameMode>(Mission);
+			const auto* Depths = Cast<AProject2090DepthsGameMode>(Mission);
+			const FString Heading = Route ? Route->ChapterName() : FString::Printf(TEXT("Objective %d / %d"),
 				Mission->GetCompletedObjectives() + 1, Mission->GetObjectiveCount());
 			FString Description = Objective->ObjectiveText.ToString();
+			if (Objective->ObjectiveId == TEXT("IntroEvacuation")) { Description = TEXT("Reach the metro entrance"); }
 			if (Objective->GetEncounterCount() > 0)
 			{
 				Description += FString::Printf(TEXT("   %d / %d"), Objective->GetDefeatedCount(), Objective->GetEncounterCount());
 			}
 			float Width, Height;
 			GetTextSize(Description, Width, Height, nullptr, 1.1f);
-			DrawRect(FLinearColor(0.02f, 0.04f, 0.05f, 0.8f), 20.0f, 20.0f, FMath::Max(175.0f, Width + 26.0f), 58.0f);
+			float HeadingWidth, HeadingHeight;
+			GetTextSize(Heading, HeadingWidth, HeadingHeight);
+			const float PanelWidth = FMath::Max3(220.f, HeadingWidth + 28.f, Width + 26.f);
+			DrawRect(FLinearColor(0.02f, 0.04f, 0.05f, 0.85f), 20, 20, PanelWidth, 58);
+			DrawRect(FLinearColor(0.34f,0.72f,0.63f), 20,20,3,58);
+			if (Route && Project2090Settings::Subtitles())
+			{
+				const FString Hint = Route->RouteHint();
+				if (!Hint.IsEmpty())
+				{
+					float HintWidth, HintHeight;
+					GetTextSize(Hint, HintWidth, HintHeight);
+					const float Scale = FMath::Min(1.f,(Canvas->ClipX-70)/FMath::Max(1.f,HintWidth));
+					DrawRect(FLinearColor(0.015f,0.027f,0.033f,0.82f), 20,82,HintWidth*Scale+24,27);
+					DrawText(Hint,TextColor,32,88,nullptr,Scale);
+				}
+			}
+			if (Depths)
+			{
+				const float Value = Depths->GetContamination();
+				const FLinearColor Tint = Value >= 75 ? FLinearColor(1,0.39f,0.16f) : FLinearColor(0.41f,0.88f,0.75f);
+				const float X = Canvas->ClipX - 258, Y = Canvas->ClipY - 82;
+				DrawRect(FLinearColor(0.015f,0.027f,0.033f,0.84f),X,Y,238,62);
+				DrawText(FString::Printf(TEXT("Contamination     %d%%"), FMath::RoundToInt(Value)),Tint,X+12,Y+6);
+				DrawRect(FLinearColor(0.08f,0.15f,0.13f),X+12,Y+26,214,5);
+				DrawRect(Tint,X+12,Y+26,2.14f*Value,5);
+				const TCHAR* Status = Depths->GetCompletedObjectives() == 0 ? TEXT("Mask required")
+					: Value >= 75 ? TEXT("Leave the mist") : Depths->IsInMist() ? TEXT("Mask active   /   In mist") : TEXT("Mask active   /   Clear air");
+				DrawText(Status,TextColor,X+12,Y+36);
+			}
 			DrawText(Heading, FLinearColor(0.65f, 0.86f, 0.82f), 32.0f, 28.0f);
 			DrawText(Description, TextColor, 32.0f, 49.0f, nullptr, 1.1f);
 			if (Player && PlayerOwner)
@@ -66,8 +102,8 @@ void AProject2090HUD::DrawHUD()
 						FRotationMatrix(PlayerOwner->GetControlRotation()).GetUnitAxis(EAxis::Y));
 					Screen = FVector2D(Side < 0.0 ? 36.0 : Canvas->ClipX - 36.0, CenterY);
 				}
-				const float X = FMath::Clamp(static_cast<float>(Screen.X), 36.0f, Canvas->ClipX - 36.0f);
-				const float Y = FMath::Clamp(static_cast<float>(Screen.Y), 95.0f, Canvas->ClipY - 103.0f);
+				const float X = FMath::Clamp(static_cast<float>(Screen.X), 36.0f, Canvas->ClipX - 72.0f);
+				const float Y = FMath::Clamp(static_cast<float>(Screen.Y), 127.0f, Canvas->ClipY - 103.0f);
 				const FLinearColor Marker(0.62f, 0.89f, 0.81f);
 				DrawLine(X - 6, Y, X, Y - 6, Marker, 2);
 				DrawLine(X, Y - 6, X + 6, Y, Marker, 2);
@@ -120,6 +156,16 @@ void AProject2090HUD::DrawHUD()
 	DrawRect(FLinearColor(0.0f, 0.0f, 0.0f, 0.65f), 20.0f, StatusY, 240.0f, 62.0f);
 	DrawText(HealthText.ToString(), TextColor, 32.0f, StatusY + 10.0f);
 	DrawText(AmmoText.ToString(), TextColor, 32.0f, StatusY + 32.0f);
+	// The stripes mirror the three fictional equipment colours and remain legible without hue.
+	const int32 Slot = static_cast<int32>(Weapon);
+	const FLinearColor Accent[] = {{0.26f,0.72f,0.64f},{0.96f,0.53f,0.19f},{0.62f,0.7f,0.9f}};
+	if (Slot >= 0 && Slot < UE_ARRAY_COUNT(Accent))
+	{
+		for (int32 Bar = 0; Bar <= Slot; ++Bar)
+		{
+			DrawRect(Accent[Slot],226 + Bar*7,StatusY+14,4,32-Bar*6);
+		}
+	}
 	if (!Health->IsAlive())
 	{
 		DrawText(NSLOCTEXT("Project2090", "PlayerDown", "Player Down").ToString(), TextColor, 32.0f, StatusY - 22.0f);

@@ -1,3 +1,4 @@
+#include "Project2090InfectedAppearance.h"
 #include "Project2090Infected.h"
 
 #include "AnimationRuntime.h"

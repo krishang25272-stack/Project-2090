@@ -26,6 +26,8 @@
 #include "Project2090HealthComponent.h"
 #include "Project2090Infected.h"
 #include "Project2090Mission.h"
+#include "Project2090Settings.h"
+#include "Materials/MaterialInstanceDynamic.h"
 #include "Sound/SoundBase.h"
 #include "Misc/PackageName.h"
 #include "Project2090TestTarget.h"
@@ -256,7 +258,7 @@ void Aproject_1_TLOUCharacter::Tick(float DeltaSeconds)
 	CameraBoom->TargetArmLength = FMath::Lerp(NormalCameraDistance, AimCameraDistance, AimBlend);
 	CameraBoom->SocketOffset = FMath::Lerp(NormalShoulderOffset, AimShoulderOffset, AimBlend);
 	const float BaseFOV = FMath::Lerp(NormalFOV, AimFOV, AimBlend);
-	FollowCamera->SetFieldOfView(FMath::Clamp(BaseFOV + CameraFeedbackFOV, 5.0f, 170.0f));
+	FollowCamera->SetFieldOfView(FMath::Clamp(BaseFOV + CameraFeedbackFOV * Project2090Settings::CameraFeedback(), 5.0f, 170.0f));
 	CameraFeedbackFOV = FMath::FInterpTo(CameraFeedbackFOV, 0.0f, DeltaSeconds, CameraFeedbackRecoverySpeed);
 }
 
@@ -509,6 +511,25 @@ void Aproject_1_TLOUCharacter::RefreshEquipmentProp()
 	}
 
 	EquipmentProp->SetStaticMesh(Visual->Mesh);
+	EquipmentProp->EmptyOverrideMaterials();
+	// Keep a replacement prop's authored materials. Only tint the three basic-shape stand-ins.
+	if (Visual->Mesh->GetPathName().StartsWith(TEXT("/Engine/BasicShapes/")))
+	{
+		const TCHAR* SurfacePath = TEXT("/Game/Project2090/Generated/M_2090Weathered");
+		if (FPackageName::DoesPackageExist(SurfacePath))
+		{
+			auto* Surface = LoadObject<UMaterialInterface>(nullptr, TEXT("/Game/Project2090/Generated/M_2090Weathered.M_2090Weathered"));
+			if (Surface)
+			{
+				auto* Finish = UMaterialInstanceDynamic::Create(Surface, EquipmentProp);
+				const FLinearColor Tint = Selected == EProject2090WeaponClass::AssaultRifle ? FLinearColor(0.10f,0.28f,0.24f)
+					: Selected == EProject2090WeaponClass::Shotgun ? FLinearColor(0.47f,0.19f,0.047f) : FLinearColor(0.22f,0.28f,0.39f);
+				Finish->SetVectorParameterValue(TEXT("HighColor"), Tint);
+				Finish->SetVectorParameterValue(TEXT("LowColor"), Tint * 0.15f);
+				EquipmentProp->SetMaterial(0, Finish);
+			}
+		}
+	}
 	EquipmentProp->AttachToComponent(GetMesh(), FAttachmentTransformRules::SnapToTargetNotIncludingScale, Socket);
 	EquipmentProp->SetRelativeTransform(EquipmentGripTransform);
 	if (Visual->bClearTorso && GetMesh()->DoesSocketExist(TEXT("pelvis")) && GetMesh()->DoesSocketExist(TEXT("spine_03")))
@@ -842,8 +863,9 @@ void Aproject_1_TLOUCharacter::DoLook(float Yaw, float Pitch)
 	if (GetController() != nullptr)
 	{
 		// add yaw and pitch input to controller
-		AddControllerYawInput(Yaw);
-		AddControllerPitchInput(Pitch);
+		const float Sensitivity = Project2090Settings::LookSensitivity();
+		AddControllerYawInput(Yaw * Sensitivity);
+		AddControllerPitchInput(Pitch * Sensitivity);
 	}
 }
 

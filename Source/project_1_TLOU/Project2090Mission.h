@@ -2,6 +2,7 @@
 
 #include "CoreMinimal.h"
 #include "GameFramework/Actor.h"
+#include "GameFramework/SaveGame.h"
 #include "Project2090Infected.h"
 #include "TimerManager.h"
 #include "project_1_TLOUGameMode.h"
@@ -44,6 +45,27 @@ struct FProject2090EncounterSpawn
 	FVector Offset = FVector(400, 0, 0);
 };
 
+/** Only trusted map and checkpoint IDs are resolved, never a serialized transform. */
+UCLASS()
+class UProject2090Progress : public USaveGame
+{
+	GENERATED_BODY()
+public:
+	UPROPERTY(SaveGame)
+	int32 Version = 1;
+
+	UPROPERTY(SaveGame)
+	FName Map;
+
+	UPROPERTY(SaveGame)
+	FName Checkpoint;
+
+	UPROPERTY(SaveGame)
+	bool bFinished = false;
+
+	static UProject2090Progress* Read();
+};
+
 DECLARE_DYNAMIC_MULTICAST_DELEGATE(FProject2090MissionUpdated);
 
 UCLASS(Blueprintable)
@@ -80,6 +102,9 @@ public:
 	FProject2090MissionUpdated OnMissionUpdated;
 
 protected:
+	virtual void OnRouteAdvanced(const AProject2090MissionZone& Zone) {}
+	virtual void OnRouteRestored() {}
+	void WriteProgress(FName Checkpoint, bool bFinished = false);
 	virtual void FinishRestartPlayer(AController* NewPlayer, const FRotator& StartRotation) override;
 
 private:
@@ -88,6 +113,9 @@ private:
 
 	void FinishMission(EProject2090MissionState Result);
 	void RestartFromCheckpoint();
+	void CheckActiveOverlap();
+	void RestoreProgress();
+	bool bCampaignSave = false;
 
 	UPROPERTY(Transient)
 	TArray<TObjectPtr<AProject2090MissionZone>> Objectives;
@@ -122,6 +150,10 @@ public:
 	FVector2D CreakInterval = FVector2D(11.0, 29.0);
 
 	void RefreshAtmosphereVolume();
+	FString ChapterName() const;
+	FString RouteHint() const;
+	bool IsFinalChapter() const;
+	virtual void OnRouteAdvanced(const AProject2090MissionZone& Zone) override;
 
 	const UAudioComponent* GetAmbienceComponent() const { return Ambience; }
 
@@ -138,6 +170,30 @@ private:
 
 	FTimerHandle CreakTimer;
 	bool bAlternateCreak = false;
+};
+
+UCLASS()
+class PROJECT_1_TLOU_API AProject2090DepthsGameMode : public AProject2090IntroGameMode
+{
+	GENERATED_BODY()
+
+public:
+	virtual void StartPlay() override;
+
+	UFUNCTION(BlueprintPure, Category="Mission")
+	float GetContamination() const { return Contamination; }
+
+	UFUNCTION(BlueprintPure, Category="Mission")
+	bool IsInMist() const;
+
+protected:
+	virtual void OnRouteRestored() override { Contamination = 0; }
+	virtual void OnRouteAdvanced(const AProject2090MissionZone& Zone) override;
+
+private:
+	void UpdateMist();
+	float Contamination = 0;
+	FTimerHandle MistTimer;
 };
 
 /** Placeable objective trigger with optional encounter and checkpoint settings. */
@@ -190,6 +246,7 @@ public:
 	bool CanInteract(const APawn* Player) const;
 	void SetTriggerExtent(const FVector& Extent);
 	void ResetForRestart(bool bCompleted);
+	void CheckPlayerInside();
 
 protected:
 	virtual void OnConstruction(const FTransform& Transform) override;

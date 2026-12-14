@@ -17,7 +17,11 @@ enum class EProject2090Menu : uint8
 	None,
 	Main,
 	Introduction,
-	Pause
+	Pause,
+	Descent,
+	Ending,
+	Completion,
+	Settings
 };
 
 UENUM(BlueprintType)
@@ -28,7 +32,10 @@ enum class EProject2090MenuChoice : uint8
 	Resume,
 	Restart,
 	MainMenu,
-	Quit
+	Quit,
+	Load,
+	Settings,
+	Back
 };
 
 UCLASS()
@@ -53,6 +60,7 @@ public:
 	void Project2090Restart();
 
 	void ShowIntroduction();
+	void ShowChapterResult(bool bFinal);
 
 	UFUNCTION(BlueprintPure, Category="Project 2090|Menu")
 	EProject2090Menu GetProjectMenu() const { return ProjectMenu; }
@@ -71,6 +79,7 @@ private:
 	void InteractWithObjective();
 	TSharedPtr<SWidget> ProjectMenuWidget;
 	EProject2090Menu ProjectMenu = EProject2090Menu::None;
+	EProject2090Menu SettingsParent = EProject2090Menu::Main;
 	
 protected:
 
