@@ -52,16 +52,20 @@ namespace
 			{
 				const FVector Velocity = Player->GetVelocity().GetSafeNormal2D();
 				const float Speed = Player->GetVelocity().Size2D();
-				const bool bCrouching = Player->bIsCrouched && Player->UsesCrouchPoseLayer();
+				const bool bCrouching = Player->bIsCrouched && Player->UsesCrouchPoseLayer()
+					&& Player->GetCharacterMovement()->IsMovingOnGround();
 				CrouchWeight = FMath::FInterpTo(CrouchWeight, bCrouching ? 1.0f : 0.0f, DeltaSeconds, 11.0f);
-				GaitWeight = FMath::FInterpTo(GaitWeight, bCrouching ? FMath::Clamp(Speed / 95.0f, 0.0f, 1.0f) : 0.0f,
+				GaitWeight = FMath::FInterpTo(GaitWeight, bCrouching ? FMath::SmoothStep(7.0f, 95.0f, Speed) : 0.0f,
 					DeltaSeconds, 12.0f);
+				IdleTime += DeltaSeconds;
 				if (Speed > 7.0f && bCrouching)
 				{
 					const FVector Direction = Mesh->GetComponentQuat().UnrotateVector(Velocity);
-					GaitDirection = FMath::VInterpTo(GaitDirection, Direction, DeltaSeconds, 15.0f).GetSafeNormal();
-					Phase = FMath::Frac(Phase + Speed * DeltaSeconds * StanceFraction / StepTravel);
-					CrouchTime += DeltaSeconds * FMath::Clamp(Speed / 160.0f, 0.30f, 1.75f);
+					// A reversal must cross zero. Renormalizing each frame locks the old direction.
+					GaitDirection = FMath::VInterpTo(GaitDirection, Direction, DeltaSeconds, 20.0f);
+					// Track travel during stance even when taking short, slow steps.
+					Phase = FMath::Frac(Phase + Speed * DeltaSeconds * StanceFraction / (StepTravel * FMath::Max(GaitWeight, 0.35f)));
+					CrouchTime += DeltaSeconds * Speed / 160.0f;
 				}
 				IdleClip = Player->GetAuthoredCrouchClip(false);
 				MoveClip = Player->GetAuthoredCrouchClip(true);
@@ -115,12 +119,18 @@ namespace
 			}
 			if (CrouchWeight >= 0.001f)
 			{
-				ApplyCrouchPose(Pose, ReferenceSkeleton, Index);
+				if (!IdleClip || !MoveClip)
+				{
+					ApplyCrouchPose(Pose, ReferenceSkeleton, Index);
+				}
 				if (IdleClip || MoveClip)
 				{
 					FCSPose<FCompactPose>::ConvertComponentPosesToLocalPoses(MoveTemp(Pose), Output.Pose);
-					BlendAuthoredCrouch(Output, IdleClip, 0.0, CrouchWeight * (1.0f - GaitWeight));
-					BlendAuthoredCrouch(Output, MoveClip, CrouchTime, CrouchWeight * GaitWeight);
+					// The second blend attenuates the first. Keep their total weight equal to the stance blend.
+					const float MoveAlpha = MoveClip ? CrouchWeight * GaitWeight : 0.0f;
+					const float IdleAlpha = CrouchWeight * (1.0f - GaitWeight) / FMath::Max(1.0f - MoveAlpha, 0.001f);
+					BlendAuthoredCrouch(Output, IdleClip, IdleTime, IdleAlpha);
+					BlendAuthoredCrouch(Output, MoveClip, CrouchTime, MoveAlpha);
 					Pose.InitPose(Output.Pose);
 				}
 			}
@@ -195,7 +205,9 @@ namespace
 		template <typename FBoneLookup>
 		void ApplyCrouchPose(FCSPose<FCompactPose>& Pose, const FReferenceSkeleton& Reference, FBoneLookup Index) const
 		{
-			OffsetBone(Pose, Index(TEXT("pelvis")), FQuat::Identity, -Up * (31.0f + GaitWeight * 2.0f), CrouchWeight);
+			const double Transfer = FMath::Sin((Phase - 0.04) * UE_TWO_PI);
+			OffsetBone(Pose, Index(TEXT("pelvis")), FQuat::Identity,
+				-Up * (31.0 + GaitWeight * 2.0 * FMath::Square(Transfer)) - Right * (2.2 * Transfer * GaitWeight), CrouchWeight);
 			OffsetBone(Pose, Index(TEXT("spine_02")), FQuat(Right, FMath::DegreesToRadians(15.0)), FVector::ZeroVector, CrouchWeight);
 			const auto PlaceFoot = [&](FName Hip, FName Knee, FName Foot, float Side, float Offset)
 			{
@@ -211,7 +223,7 @@ namespace
 				const FTransform Rest = FAnimationRuntime::GetComponentSpaceTransformRefPose(Reference, RefIndex);
 				const FVector Anchor = Rest.GetLocation() + Right * (3.0 * Side) + Forward * (5.0 * Side);
 				const FVector Goal = Anchor + GaitDirection * (Travel * StepTravel * GaitWeight)
-					+ Up * (FMath::Sin(Swing * UE_PI) * 11.0 * GaitWeight);
+					+ Up * (FMath::Square(FMath::Sin(Swing * UE_PI)) * 7.0 * GaitWeight);
 				SolveLimb(Pose, Index(Hip), Index(Knee), Index(Foot), Goal,
 					Anchor + Forward * 65.0 + Right * (Side * 12.0) + Up * 36.0, Rest.GetRotation(), CrouchWeight);
 			};
@@ -294,6 +306,7 @@ namespace
 		float StyleWeight = 0.0f;
 		float ImpairedWeight = 0.0f;
 		double CrouchTime = 0.0;
+		double IdleTime = 0.0;
 		FVector GaitDirection = FVector::ZeroVector;
 		const UAnimSequence* IdleClip = nullptr;
 		const UAnimSequence* MoveClip = nullptr;

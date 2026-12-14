@@ -39,9 +39,9 @@ void AProject2090Infected::ConfigureAppearanceDefaults()
 	Growth.GrowthDark = FLinearColor(0.09f, 0.13f, 0.064f);
 	Growth.GrowthLight = FLinearColor(0.46f, 0.49f, 0.32f);
 	Detail(Growth, TEXT("upperarm_l"), FVector(-4, -4, 6), FVector(23, 26, 24), FRotator(18, 12, -28));
-	Detail(Growth, TEXT("upperarm_l"), FVector(-11, -4, 13), FVector(13, 16, 24), FRotator(10, -15, -35));
-	Detail(Growth, TEXT("spine_05"), FVector(8, -13, 6), FVector(22, 15, 35), FRotator(-22, 12, -28));
-	Detail(Growth, TEXT("spine_05"), FVector(0, -14, 18), FVector(16, 17, 23), FRotator(-24, 47, 24));
+	Detail(Growth, TEXT("upperarm_l"), FVector(-9, -4, 11), FVector(13, 16, 24), FRotator(10, -15, -35));
+	Detail(Growth, TEXT("spine_05"), FVector(7, -10, 6), FVector(22, 15, 35), FRotator(-22, 12, -28));
+	Detail(Growth, TEXT("spine_05"), FVector(0, -11, 15), FVector(16, 17, 23), FRotator(-24, 47, 24));
 	Detail(Growth, TEXT("head"), FVector(7, -1, 16), FVector(14, 15, 19), FRotator(25, 17, 25));
 	Detail(Growth, TEXT("lowerarm_r"), FVector(5, 1, 1), FVector(18, 17, 25), FRotator(-22, 14, -37));
 
@@ -51,8 +51,8 @@ void AProject2090Infected::ConfigureAppearanceDefaults()
 	Heavy.BodyLight = FLinearColor(0.14f, 0.12f, 0.081f);
 	Heavy.GrowthDark = FLinearColor(0.036f, 0.028f, 0.023f);
 	Heavy.GrowthLight = FLinearColor(0.28f, 0.22f, 0.147f);
-	Detail(Heavy, TEXT("spine_05"), FVector(0, 12, -3), FVector(43, 23, 41), FRotator(-6, -2, 5));
-	Detail(Heavy, TEXT("spine_05"), FVector(0, -11, -1), FVector(41, 25, 43), FRotator(13, 15, 6));
+	Detail(Heavy, TEXT("spine_05"), FVector(0, 9, -3), FVector(43, 20, 41), FRotator(-6, -2, 5));
+	Detail(Heavy, TEXT("spine_05"), FVector(0, -8, -1), FVector(41, 21, 43), FRotator(13, 15, 6));
 	Detail(Heavy, TEXT("upperarm_l"), FVector(-4, -1, 2), FVector(30, 34, 32), FRotator(18, 20, -25));
 	Detail(Heavy, TEXT("upperarm_r"), FVector(4, -3, 3), FVector(34, 36, 35), FRotator(-15, 5, 20));
 	Detail(Heavy, TEXT("lowerarm_l"), FVector(-3, 0, -4), FVector(23, 25, 35), FRotator(14, 15, -18));

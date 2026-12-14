@@ -203,7 +203,7 @@ private:
 	const FProject2090ResponseZone* FindResponseZone(const FVector& Contact) const;
 	void BeginDefeatAnimation();
 	void UpdateDefeatVisual(float DeltaSeconds);
-	double GroundHeightAt(const FVector& Position, bool* bHasGround = nullptr) const;
+	bool FindRestSurface(const FVector& Position, FHitResult& Hit) const;
 	void SettleDefeatOnGround();
 	void UpdateInteraction(AAIController& AI, APawn& Player, double Now);
 	void SetInvisible(bool bNewInvisible);
@@ -211,8 +211,6 @@ private:
 	void UpdateCreatureSteps();
 	void UpdateInvisibilityVisual(float DeltaSeconds);
 	bool PlayStateAnimation(UAnimSequence* Animation, bool bLoop);
-	void CheckSettledDefeatPose();
-	void StartFallbackDefeat();
 
 	UFUNCTION()
 	void HandleDamage(float HealthDamage, float ShieldDamage, AActor* Source);
@@ -353,8 +351,8 @@ private:
 	FVector LastKnownTargetLocation = FVector::ZeroVector;
 	FVector RequestedDestination = FVector::ZeroVector;
 	FVector LastPathLocation = FVector::ZeroVector;
-	FVector DefaultMeshLocation = FVector::ZeroVector;
-	FTransform FallbackDefeatStart;
+	FTransform SettleStart;
+	FTransform SettleTarget;
 	FVector DefeatSlideStart = FVector::ZeroVector;
 	FVector DefeatSlideDelta = FVector::ZeroVector;
 	FVector HeavyImpactDirection = FVector::ZeroVector;
@@ -379,7 +377,8 @@ private:
 	double RememberTargetUntil = 0.0;
 	double NextPathRequest = 0.0;
 	double NextStallCheck = 0.0;
-	float DefeatFallTime = 0.0f;
+	float SettleDuration = 0.0f;
+	float SettleElapsed = 0.0f;
 	float DefeatSlideTime = 0.0f;
 	float ActiveStaggerDuration = 0.3f;
 	float ActiveStaggerScale = 1.0f;
@@ -390,7 +389,6 @@ private:
 	bool bStaggerLeanActive = false;
 	bool bChaseAnimationMoving = false;
 	bool bDefeatHandled = false;
-	bool bFallbackDefeatActive = false;
 	bool bSlidingOnDefeat = false;
 	bool bHeavyArcadeImpact = false;
 	bool bWasMobilityImpaired = false;

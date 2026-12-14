@@ -19,3 +19,11 @@ M1 source and configuration audit complete. M2 movement is next. M3–16 pending
 ## Handoff
 
 Use scoped local commits. Never stage the untracked groups. Keep tool and package output in ignored directories. Record results, blockers and manual actions here as work progresses.
+
+## M1–3 checkpoint
+
+Fixed the obsolete editor simple map and made the local outfit optional. Tests/Project2090IntroTest.cpp checks the animated template fallback only if the local package is absent. Scripts/Verify2090.ps1 Stage copied 802 tracked assets into Saved/P90. Build running there.
+
+- M2 partial. Project2090EquipmentAnimation.cpp now interpolates reversals through zero, scales short strides, eases foot lift and fades when airborne. Authored idle advances with time and blends with movement. The original standing, walk, sprint, jump and landing graph remains. Need an in-place non-additive crouch idle and walk pair on SK_Mannequin and a visual check.
+- M3 partial. Project2090Infected.cpp/.h now keep the authored terminal pose, try the alternate clip and validate walkable supports. Eleven probes ease alignment before actor tick stops. Project2090InfectedAppearance.cpp adjusts shell and growth seating. Check slopes and unsupported ledges manually.
+- Next up are optional recorded sound overrides and the first-party city dressing. M4–16 still in progress or pending.

@@ -152,7 +152,6 @@ void AProject2090Infected::BeginPlay()
 	ApplyStageAppearance();
 	HomeLocation = GetActorLocation();
 	DefaultMeshRotation = GetMesh()->GetRelativeRotation();
-	DefaultMeshLocation = GetMesh()->GetRelativeLocation();
 	WanderAfter = GetWorld()->GetTimeSeconds() + IdleDuration;
 	HealthComponent->OnDamageReceived.AddDynamic(this, &AProject2090Infected::HandleDamage);
 	HealthComponent->OnHealthDepleted.AddDynamic(this, &AProject2090Infected::HandleDefeated);
@@ -609,12 +608,14 @@ void AProject2090Infected::HandleDefeated()
 			const bool bBlocked = GetWorld()->SweepSingleByObjectType(Wall, DefeatSlideStart, End, FQuat::Identity, Objects, Shape, Query);
 			const float Clearance = bBlocked ? FMath::Max(0.0f, Wall.Time - 0.08f) : 1.0f;
 			DefeatSlideDelta = (End - DefeatSlideStart) * Clearance;
-			bool bGroundAtEnd = false;
-			const double Ground = GroundHeightAt(DefeatSlideStart + DefeatSlideDelta, &bGroundAtEnd);
-			const double CurrentGround = GroundHeightAt(DefeatSlideStart);
-			if (bGroundAtEnd && FMath::Abs(Ground - CurrentGround) <= 25.0 && DefeatSlideDelta.SizeSquared() >= FMath::Square(6.0))
+			const FVector Base = DefeatSlideStart - FVector(0, 0, Capsule->GetScaledCapsuleHalfHeight());
+			FHitResult StartFloor;
+			FHitResult EndFloor;
+			if (DefeatSlideDelta.SizeSquared() >= FMath::Square(6.0) && FindRestSurface(Base, StartFloor)
+				&& FindRestSurface(Base + DefeatSlideDelta, EndFloor)
+				&& FMath::Abs(EndFloor.ImpactPoint.Z - StartFloor.ImpactPoint.Z) <= 25.0)
 			{
-				DefeatSlideDelta.Z = Ground - CurrentGround;
+				DefeatSlideDelta.Z = EndFloor.ImpactPoint.Z - StartFloor.ImpactPoint.Z;
 				bSlidingOnDefeat = true;
 				PlayStateAnimation(IdleAnimation, true);
 			}
@@ -629,14 +630,19 @@ void AProject2090Infected::HandleDefeated()
 
 void AProject2090Infected::BeginDefeatAnimation()
 {
-	UAnimSequence* Clip = bAlternateDefeat ? AlternateDefeatedAnimation.Get() : DefeatedAnimation.Get();
-	if (PlayStateAnimation(Clip, false))
+	UAnimSequence* Preferred = bAlternateDefeat ? AlternateDefeatedAnimation.Get() : DefeatedAnimation.Get();
+	UAnimSequence* Alternate = bAlternateDefeat ? DefeatedAnimation.Get() : AlternateDefeatedAnimation.Get();
+	for (UAnimSequence* Clip : { Preferred, Alternate })
 	{
-		GetWorldTimerManager().SetTimer(DefeatPoseTimer, this, &AProject2090Infected::CheckSettledDefeatPose,
-			FMath::Max(0.1f, Clip->GetPlayLength() + 0.06f), false);
-		return;
+		if (PlayStateAnimation(Clip, false))
+		{
+			GetWorldTimerManager().SetTimer(DefeatPoseTimer, this, &AProject2090Infected::SettleDefeatOnGround,
+				FMath::Max(0.1f, Clip->GetPlayLength() + 0.06f), false);
+			return;
+		}
 	}
-	StartFallbackDefeat();
+	// Retain the current asymmetry if neither authored sequence matches a replacement skeleton.
+	SettleDefeatOnGround();
 }
 
 void AProject2090Infected::UpdateDefeatVisual(float DeltaSeconds)
@@ -654,84 +660,85 @@ void AProject2090Infected::UpdateDefeatVisual(float DeltaSeconds)
 			BeginDefeatAnimation();
 		}
 	}
-	if (bFallbackDefeatActive)
+	if (SettleDuration > 0.0f)
 	{
-		DefeatFallTime += DeltaSeconds;
-		const float Alpha = FMath::Clamp(DefeatFallTime / 0.76f, 0.0f, 1.0f);
-		const double Turn = FMath::InterpEaseInOut(0.0, 1.0, static_cast<double>(Alpha), 1.65f);
-		const FVector Axis = bAlternateDefeat ? FVector::ForwardVector : FVector::RightVector;
-		const FVector Shift = bAlternateDefeat ? FVector(0, 34, 0) : FVector(-42, 0, 0);
-		const FQuat Rest = FQuat(Axis, bAlternateDefeat ? -UE_HALF_PI : UE_HALF_PI) * DefaultMeshRotation.Quaternion();
-		const FVector Location = FMath::Lerp(FallbackDefeatStart.GetLocation(), DefaultMeshLocation + Shift, Turn)
-			+ FVector(0, 0, 17.0 * Turn - 18.0 * FMath::Sin(Alpha * UE_PI));
-		GetMesh()->SetRelativeLocationAndRotation(Location, FQuat::Slerp(FallbackDefeatStart.GetRotation(), Rest, Turn));
-		bFallbackDefeatActive = Alpha < 1.0f;
-		if (!bFallbackDefeatActive)
+		SettleElapsed += DeltaSeconds;
+		const float Alpha = FMath::SmoothStep(0.0f, SettleDuration, SettleElapsed);
+		GetMesh()->SetWorldLocationAndRotation(
+			FMath::Lerp(SettleStart.GetLocation(), SettleTarget.GetLocation(), Alpha),
+			FQuat::Slerp(SettleStart.GetRotation(), SettleTarget.GetRotation(), Alpha));
+		if (SettleElapsed >= SettleDuration)
 		{
-			SettleDefeatOnGround();
+			SettleDuration = 0.0f;
+			SetActorTickEnabled(false);
 		}
 	}
 }
 
-double AProject2090Infected::GroundHeightAt(const FVector& Position, bool* bHasGround) const
+bool AProject2090Infected::FindRestSurface(const FVector& Position, FHitResult& Hit) const
 {
-	const double HalfHeight = GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
-	const FVector Floor = Position - FVector(0, 0, HalfHeight);
-	FHitResult Hit;
 	const FCollisionQueryParams Query(SCENE_QUERY_STAT(Project2090DefeatGround), false, this);
-	const bool bHit = GetWorld()->LineTraceSingleByObjectType(Hit, Floor + FVector(0, 0, 40), Floor - FVector(0, 0, 72),
-		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllStaticObjects), Query);
-	if (bHasGround)
-	{
-		*bHasGround = bHit;
-	}
-	return bHit ? Hit.ImpactPoint.Z : Floor.Z;
-}
-
-void AProject2090Infected::CheckSettledDefeatPose()
-{
-	const FVector Head = GetMesh()->GetSocketLocation(TEXT("head"));
-	const FVector Pelvis = GetMesh()->GetSocketLocation(TEXT("pelvis"));
-	const double GroundZ = GroundHeightAt(GetActorLocation());
-	if (!GetMesh()->DoesSocketExist(TEXT("head")) || !GetMesh()->DoesSocketExist(TEXT("pelvis"))
-		|| Head.Z - GroundZ > 58.0 || FMath::Abs(Head.Z - Pelvis.Z) > 40.0)
-	{
-		StartFallbackDefeat();
-		return;
-	}
-	SettleDefeatOnGround();
+	return GetWorld()->LineTraceSingleByObjectType(Hit, Position + FVector(0, 0, 40), Position - FVector(0, 0, 72),
+		FCollisionObjectQueryParams(FCollisionObjectQueryParams::AllStaticObjects), Query)
+		&& GetCharacterMovement()->IsWalkable(Hit);
 }
 
 void AProject2090Infected::SettleDefeatOnGround()
 {
-	double Lowest = TNumericLimits<double>::Max();
-	for (const TCHAR* Support : { TEXT("head"), TEXT("pelvis"), TEXT("spine_05"), TEXT("calf_l"), TEXT("calf_r"),
-		TEXT("foot_l"), TEXT("foot_r"), TEXT("lowerarm_l"), TEXT("lowerarm_r") })
+	// Keep the authored terminal pose, including bent limbs. Only the mesh follows the floor.
+	USkeletalMeshComponent* Body = GetMesh();
+	Body->bPauseAnims = true;
+	Body->VisibilityBasedAnimTickOption = EVisibilityBasedAnimTickOption::OnlyTickPoseWhenRendered;
+	const FVector Floor = GetActorLocation() - FVector(0, 0, GetCapsuleComponent()->GetScaledCapsuleHalfHeight());
+	FHitResult Center;
+	if (!FindRestSurface(Floor, Center))
 	{
-		const FName Bone(Support);
-		if (GetMesh()->DoesSocketExist(Bone))
+		SetActorTickEnabled(false);
+		return;
+	}
+
+	SettleStart = Body->GetComponentTransform();
+	const FVector Pivot = SettleStart.GetLocation();
+	const FVector Normal = Center.ImpactNormal;
+	const FVector Torso = Body->GetSocketLocation(TEXT("head")) - Body->GetSocketLocation(TEXT("pelvis"));
+	// An upright terminal sample may come from an alternate skeleton without a full fall clip.
+	const bool bUpright = Torso.Z > 0.75 * Torso.Size() && Torso.SizeSquared() > 100.0;
+	const FVector Across = bAlternateDefeat ? GetActorRightVector() : -GetActorForwardVector();
+	const FQuat Tilt = bUpright
+		? FQuat::FindBetweenNormals(Torso.GetSafeNormal(), FVector::VectorPlaneProject(Across, Normal).GetSafeNormal())
+		: FQuat::FindBetweenNormals(FVector::UpVector, Normal);
+
+	struct FSupport { const TCHAR* Name; double Radius; };
+	const bool bHeavy = Stage == EProject2090InfectionStage::Stage3;
+	const FSupport Supports[] = {
+		{ TEXT("head"), 9.0 }, { TEXT("pelvis"), 10.0 }, { TEXT("spine_05"), bHeavy ? 19.0 : 11.0 },
+		{ TEXT("calf_l"), 5.0 }, { TEXT("calf_r"), 5.0 }, { TEXT("foot_l"), 4.0 }, { TEXT("foot_r"), 4.0 },
+		{ TEXT("lowerarm_l"), 5.0 }, { TEXT("lowerarm_r"), 5.0 }, { TEXT("hand_l"), 3.0 }, { TEXT("hand_r"), 3.0 }
+	};
+	double Lift = -TNumericLimits<double>::Max();
+	for (const FSupport& Support : Supports)
+	{
+		const FName Bone(Support.Name);
+		if (!Body->DoesSocketExist(Bone))
 		{
-			Lowest = FMath::Min(Lowest, GetMesh()->GetSocketLocation(Bone).Z);
+			continue;
+		}
+		const FVector Point = Pivot + Tilt.RotateVector(Body->GetSocketLocation(Bone) - Pivot);
+		// Sample around the predicted floor plane, ignoring unrelated ledges or overhead geometry.
+		const double Height = Point.Z - FVector::DotProduct(Point - Center.ImpactPoint, Normal) / Normal.Z;
+		FHitResult Hit;
+		if (FindRestSurface(FVector(Point.X, Point.Y, Height), Hit) && FMath::Abs(Hit.ImpactPoint.Z - Height) <= 18.0)
+		{
+			Lift = FMath::Max(Lift, Hit.ImpactPoint.Z + Support.Radius / Normal.Z - Point.Z);
 		}
 	}
-	if (Lowest < TNumericLimits<double>::Max())
+	if (Lift == -TNumericLimits<double>::Max())
 	{
-		const double Clearance = Stage == EProject2090InfectionStage::Stage3 ? 11.0 : 7.0;
-		const double Correction = GroundHeightAt(GetActorLocation()) + Clearance - Lowest;
-		GetMesh()->AddWorldOffset(FVector(0, 0, FMath::Clamp(Correction, -45.0, 60.0)));
+		SetActorTickEnabled(false);
+		return;
 	}
-}
-
-void AProject2090Infected::StartFallbackDefeat()
-{
-	if (PlayStateAnimation(IdleAnimation, false))
-	{
-		GetMesh()->SetPosition(0.15f, false);
-		GetMesh()->Stop();
-	}
-	FallbackDefeatStart = GetMesh()->GetRelativeTransform();
-	DefeatFallTime = 0.0f;
-	bFallbackDefeatActive = true;
+	SettleTarget = FTransform(Tilt * SettleStart.GetRotation(), Pivot + FVector(0, 0, FMath::Clamp(Lift, -110.0, 60.0)));
+	SettleDuration = bUpright ? 0.72f : 0.24f;
 }
 
 bool AProject2090Infected::TryBecomeInvisible()
