@@ -48,8 +48,8 @@ The isolated editor compiled in UE 5.8.4. The first Generate run produced Lvl_20
 
 ### Essential
 
-1. Open the Windows Development executable listed in the delivery section, or use Unreal Editor 5.8.4, Content Browser > Project2090 > Generated > Lvl_2090_MainMenu, then Play > Standalone Game. A direct map play has no campaign disk saves. New Game starts a fresh slot. The isolated project uses the animated template mannequin and the short city preview. The local editor uses the installed city and optional Quantum visual where available. Confirm asset permissions before using local collections.
-2. From Settings try master, environment and gameplay levels separately, adjust look sensitivity, subtitles and camera feedback, then choose Windowed or Fullscreen to enable resolution changes. Choose 1920 by 1080 if available, select High and choose Apply display and graphics. Borderless uses the desktop size. Reopen the menu after quitting to verify persistence.
+1. Open the Windows Shipping executable listed in the delivery section, use Development for logs and profiling, or use Unreal Editor 5.8.4, Content Browser > Project2090 > Generated > Lvl_2090_MainMenu, then Play > Standalone Game. A direct map play has no campaign disk saves. New Game starts a fresh slot. The isolated project uses the animated template mannequin and the short city preview. The local editor uses the installed city and optional Quantum visual where available. Confirm asset permissions before using local collections.
+2. Before judging the mix, confirm Windows Settings > System > Sound > Output plays its Test sound through the intended device. Check for an application holding it exclusively and relaunch the game. In the Development log verify that InitializeHardware succeeds and there is no StartRunningNullDevice fallback. From Settings try master, environment and gameplay levels separately, adjust look sensitivity, subtitles and camera feedback, then choose Windowed or Fullscreen to enable resolution changes. Choose 1920 by 1080 if available, select High and choose Apply display and graphics. Borderless uses the desktop size. Reopen the menu after quitting to verify persistence.
 3. Start The Forgotten City. Use WASD, mouse, Shift, Ctrl, Space, E at prompts, and Tab for pause. Inspect slow turns, reversals, curb contact, landing, both hands and all three preset switches. At the first checkpoint go back to Main Menu, quit and launch again. Continue should resume at the relay discovery objective. Activate the relay, complete the encounter and reach the metro sign. Choose Enter the metro.
 4. In Beneath the Surface use E at MASK, turn into the POWER bay and operate GRID. Confirm that the meter rises in teal mist and drains in clear air. Try a failure, press Enter, then repeat the bay and platform. No mask pickup should be required again. Inspect creature movement, cloak cues, final floor contact, audio balance, spatial falloff and pause/resume. Use LIFT for the filter and chapter transition.
 5. In The Last Signal read ARCHIVE, restart the checkpoint and verify the hall objective is active. Complete the encounter and use UPLINK. Check the ending, completion card and Main Menu. A finished slot should no longer offer Continue. Time a normal playthrough. Do not infer length from automation.
@@ -76,7 +76,7 @@ All source paths below are relative to Source/project_1_TLOU. The first-party as
 | Content/Project2090/Generated/M_2090Weathered.uasset | Shared ISM-compatible noisy wall, wet floor and emissive surface material. |
 | Scripts/Verify2090.ps1 | Stages an allowlisted checkout, syncs source, runs UBT, verifies generated assets, dispatches map-specific tests and packages to a new ignored archive, then optionally tests its launcher using CheckPackage. The cook uses local files and the stage still uses IoStore. |
 | Project2090BuildDepthsCommandlet.h and .cpp | Declares and implements editor-only generation and saved-map validation. |
-| Project2090Scenery.h and .cpp | Defines and batches the runtime primitives, fog, lighting, route accents and city preview. Darkens generated decks, opens the preview railings and adds façade vines and branches. |
+| Project2090Scenery.h and .cpp | Defines and batches the runtime primitives, fog, lighting, route accents and city preview. Darkens generated decks, opens the preview railings and adds façade vines, branches, a distant skyline, tram cables and map-specific exposure. |
 | Project2090DepthsArt.cpp | Composes tunnel and hall detailing, controls, signs and local mist. |
 | Project2090Mission.h and .cpp | Adds campaign hooks, progress data and Depths mode declaration, ambience gain, save/resume wiring and overlap recovery. |
 | Project2090Campaign.cpp | Handles chapter names and messages, contamination, refill, transition triggers and validated save slots. |
@@ -98,9 +98,65 @@ All source paths below are relative to Source/project_1_TLOU. The first-party as
 
 ## Delivery and verification
 
+### Windows launch and remaining work
+
+For a manual playthrough, double-click `C:\GameDev\project_1_TLOU\Saved\P90-Shipping-20261214-185054\Windows\project_1_TLOU.exe`, keep its Windows folder together and select **New Game**. Both archives are local ignored output. No external upload or asset download is required. The tracked, short street and mannequin are used in both packages.
+
+- UE 5.8.4 built the editor target in the working checkout with no engine changes. See Saved/Logs/Project2090CampaignEditor.log. UBT reported the installed MSVC compiler was newer than its preferred version. The isolated editor and both Win64 game targets also built.
+- Saved/P90/Shipping-185054-UAT.log records a successful Shipping build and archive. The cook reported zero errors and warnings. The shipping manifest includes all three maps, M_2090Weathered and default settings and contains no references to the excluded collections. The game binary is 166,482,432 bytes. Use the bootstrap executable at the path above.
+- Launching Shipping with an isolated user directory produced two responsive game processes in succession during the check. Both accepted normal window-close requests. No test game process remained afterward. The test profile Saved/P90/Saved/Checks/Shipping-20261214-185444984 contains GameUserSettings.ini and a shader pipeline cache. No numeric launcher exit code was captured. This check establishes startup and configuration writes only. The three packaged automation cases below ran on Development.
+- The next action is the [essential manual playthrough](#essential). Check a normal launch opens a single window, verify actual sound output, complete one timed run, test quit and Continue, change display settings and profile moving encounters. Treat the separate [asset checklist](#asset-replacements-and-polish) as polish. Keep restricted assets out of automated testing.
+- Retain P90 for isolated incremental checks. After changes use Scripts/Verify2090.ps1 Sync followed by Editor. Use Test with -Tests and the affected case name. Package -Configuration Development or Shipping produces a new archive. CheckPackage -ArchiveName P90-Development-20261214-184709 -Render tests this Development archive with fresh disposable saves. For another archive use its matching directory name. Avoid a full in-place cook in the working checkout.
+
+### Verified Development build
+
+Open `C:\GameDev\project_1_TLOU\Saved\P90-Development-20261214-184709\Windows\project_1_TLOU.exe` and select New Game. Keep the Windows folder intact. No console command is needed. This is a standalone UE 5.8.4 game built from the allowlisted checkout. The original local map, PCG and imported outfit are absent. The menu falls back to the short Lvl_2090_Intro route and the animated template mannequin. Both later chapters are in Lvl_2090_Depths.
+
+- Saved/P90/Development-184709-UAT.log records a successful Win64 Development build and archive with zero cook errors or warnings. The launcher, game binary, IoStore containers and pak are present. Manifest_UFSFiles_Win64.txt lists all three required maps, M_2090Weathered and DefaultGameUserSettings.ini. It has no references to the excluded collections.
+- The latest packaged logs are in `Saved/P90/Saved/Checks/Cooked-20261214-184903563`. FrontEndSmoke starts the launcher with no map override, changes six controls, starts a game, opens settings from pause, returns to the menu and checks Continue. IntroSmoke starts a new process with the same isolated profile, checks the six preferences, restores the city checkpoint, completes all five objectives and enters the metro. Depths checks the remaining seven objectives, one-time pickup, rising and falling contamination, defeat and retry, three disk checkpoints, both encounters, completion and menu return. All three passed.
+- These are separate automated segments using simulated inputs, direct pawn positioning and forced encounter completion. They exercise the actual packaged levels and game code. They do not time a natural run or establish encounter balance, every navigation route, display hardware behavior or audible quality. The UI map or teardown logs a crowd manager warning about missing Recast. The generated encounter paths passed the separate map check. No crash or ensure was observed during the three checks. Some shader pipeline objects were first created during play.
+- The visual checks are in the same profile under Saved/Screenshots/Windows. Reviewed IntroPresentation.png, CampaignTunnel.png and CampaignHall.png. The reduced exposure preserved wet-floor detail. The city has street furniture, a skyline and overhead lines, but remains visibly constructed from simple shapes. The metro and hall are more distinct, with warm service lights, teal mist, gantries and cool overhead strips. The mannequin, vegetation and equipment still read as placeholders.
+
+### Final Development timing
+
+Offscreen D3D12 on the NVIDIA GeForce RTX 5060 Laptop GPU with 1920×1080 output. The selected Unreal High profile reports 87% resolution scale. Each camera was stationary after two seconds of warm-up. The p99 column measures the 99th percentile of intervals between engine ticks in the sample.
+
+| View | Frames | Seconds | Mean FPS | p99 ms |
+| --- | ---: | ---: | ---: | ---: |
+| The Forgotten City | 367 | 5.005 | 73.3 | 17.73 |
+| Beneath the Surface | 362 | 5.003 | 72.4 | 20.45 |
+| The Last Signal | 386 | 5.008 | 77.1 | 15.89 |
+
+The first two p99 intervals exceed the 16.67 ms budget. The samples exclude user input, travel and screenshot readback. The engine was using a null audio output device. Sustained 60 FPS in gameplay, native-resolution rendering, Shipping performance, thermal stability and the full local city remain unverified.
+
 ### Recovery record
 
 - The session stopped between the successful P91 MissionSmoke log ending in 121343335 and the rendered InfectedAppearance recheck. The latter passed on resumption (182141467). The earlier failures came from implausibly high creature poses. The later P90 support adjustment passed both affected tests at 183135714 and 183208026. The mission sample reported a head height of 30.5 cm and pelvis height of 8.0 cm. A raised leg remains visible in DefeatVariations.png.
 - Across the targeted runs all nine editor game cases have passing logs. P90 contains ThirdPersonSmoke, InfectedSmoke, InfectedAppearance, MissionSmoke, FrontEndSmoke, IntroSmoke, Audio.Smoke, Audio.Variants and Campaign.Depths. These were run incrementally on changing revisions. Depths-20261214-115810551.log verifies seven objectives, three checkpoints and four spawn paths after reloading the saved level.
 - The first Development cook succeeded but UnrealPak could not retrieve Zen chunk 6e6a371ba7ffd6e900000001 for SM_Sequencer_Node. The disk cook with -SkipZenStore then packaged successfully at 183301. Its six custom preferences failed to persist after relaunch. The new custom preference slot is Project2090Settings_v1. Preview mode uses separate Project2090PreviewSettings_v1 and Project2090Preview_v1 slots. The game reads old Project2090 preferences if present.
 - In the 183301 package, Cooked-20261214-183527532 verified all three Depths checkpoint writes, exposure recovery, retry, completion and menu travel. Offscreen D3D12 at 1920×1080 with custom settings and level 3 quality groups averaged 51.9 FPS at the tunnel entrance and 56.5 FPS in the hall. Discard the older 888×500 timings for 1080p comparisons. Use the latest archive below for play.
+- Commit 5878bcb fixed custom settings persistence and added fresh-profile High defaults and comparable frame samples. The 184039 Development archive cooked with zero errors and warnings. Its Cooked-20261214-184327858 logs show the six real Slate controls changed and persisted between separate launches, alongside three passing campaign tests. City, tunnel and hall samples averaged 66.4, 73.9 and 73.9 FPS at 1920×1080 output and 87% resolution scale.
+- The earlier editor mixer initialized Realtek at 48 kHz. During resumed tests Windows rejected the audio device handle in both the packaged game and editor. WASAPI reported IAudioClient::Initialize failure. A separate XAudio2 trial in Sound-20261214-184533206 returned 0x80070006. UE switched to a null device. Cue routing passed on that device. Audible playback and quality remain open. No backend override was retained.
+
+### Milestones and handoff
+
+| Milestone | State | Evidence or next action |
+| --- | --- | --- |
+| 1. Audit and stabilization | Complete | Tracked source, configuration, toolchain and staging audited. Exclusions above remain in force. |
+| 2. Movement | Partially complete | Reversals and airborne blending improved. Check authored crouch loops and turns by eye. |
+| 3. Creatures | Partially complete | Navigation, appearance and mission checks passed. Inspect raised limbs, slopes, heavy variants and cloak readability in play. |
+| 4. Audio | Partially complete | Routing, trim and optional replacement slots work. Hardware playback and approved natural takes are outstanding. |
+| 5. City | Partially complete | Five objectives run in the short tracked street. The local full city was excluded from all automated work. |
+| 6. Beneath the Surface | Complete | A playable generated metro, switch bay, platform, mist and lift connect to the hall. Art remains provisional. |
+| 7. The Last Signal | Complete | Archive, hall encounter, final transmission, ending and completion screen. |
+| 8. Progression | Complete | The automated segments cover the twelve objectives, travel and menu return. Normal playtime remains unmeasured. |
+| 9. Resources | Complete | Ordered one-use mask, replacement filter, log, recovery, meter and interaction feedback. |
+| 10. Equipment | Partially complete | Colour, pose and HUD distinctions. Placeholder geometry awaits approved visual meshes. |
+| 11. Presentation | Partially complete | Story and chapter cards implement the opening and ending. Final pacing and scene quality require a human review. |
+| 12. UI and settings | Partially complete | Menu, HUD, pause and six preference checks passed. Display modes, apply and Quit still require a windowed playthrough. |
+| 13. Checkpoints | Complete | City Continue, later disk reads, retry, fresh state and finished-slot handling passed. Verify the full quit and Continue sequence manually. |
+| 14. Performance | Partially complete | Short offscreen samples cover the first-party route. Profile moving encounters, cold hitches, memory and the locally licensed city separately. |
+| 15. QA | Partially complete | Targeted regressions and standalone tests cover the campaign. The essential manual playthrough above remains. |
+| 16. Windows packaging | Complete | Both archives built. Development passed all three packaged campaign tests. Shipping passed a window startup check. |
+
+The route is a compact playable prototype. The preview is about 52 m long and the tunnel and hall together are about 120 m long. Neither the 15–30 minute target nor the reference images' visual fidelity has been established. No time was added through artificial delays. Assess duration with the real controls and approve any extra gameplay design separately.

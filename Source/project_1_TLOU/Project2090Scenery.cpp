@@ -3,6 +3,7 @@
 #include "Components/ExponentialHeightFogComponent.h"
 #include "Components/InstancedStaticMeshComponent.h"
 #include "Components/PointLightComponent.h"
+#include "Components/PostProcessComponent.h"
 #include "Components/TextRenderComponent.h"
 #include "Engine/ExponentialHeightFog.h"
 #include "Engine/StaticMesh.h"
@@ -44,6 +45,14 @@ void FProject2090Scenery::Build(bool bDepths)
 	// Only the two generated shells share the deck convention (top at ground zero).
 	if (bDepths || bPreview)
 	{
+		// Keep auto-adaptation between pools of light, with headroom for the wet floor.
+		auto* Grade = NewObject<UPostProcessComponent>(Owner);
+		Grade->bUnbound = true;
+		Grade->Settings.bOverride_AutoExposureBias = true;
+		Grade->Settings.AutoExposureBias = bDepths ? -1.45f : -0.45f;
+		Grade->Settings.bOverride_VignetteIntensity = true;
+		Grade->Settings.VignetteIntensity = bDepths ? 0.48f : 0.32f;
+		Grade->RegisterComponent();
 		auto* Deck = UMaterialInstanceDynamic::Create(Surface, Owner);
 		Deck->SetVectorParameterValue(TEXT("LowColor"), FLinearColor(0.009f,0.014f,0.016f));
 		Deck->SetVectorParameterValue(TEXT("HighColor"), FLinearColor(0.045f,0.060f,0.057f));
@@ -273,6 +282,40 @@ void FProject2090Scenery::DressCity()
 			{
 				Rock({X+Random.FRandRange(-200,200),Side*Random.FRandRange(290,545),3},
 					{Random.FRandRange(11,53),29,Random.FRandRange(5,18)}, Steel, FRotator(0,33*j,0));
+			}
+		}
+	}
+	// Break up the white horizon beyond the metro with staggered towers and the old
+	// overhead tram line. Keep the centre of the street readable at player height.
+	for (int Tower = 0; Tower < 6; ++Tower)
+	{
+		const double X = 4400 + (Tower % 3) * 900;
+		const double Y = (Tower - 2.5) * 880;
+		const double H = 1700 + ((Tower * 7) % 5) * 510;
+		Box({X,Y,H*0.5},{790,812,H}, Tower%2 ? Steel : Chalk);
+		for (double Z = 460; Z < H - 100; Z += 285)
+		{
+			Box({X-402,Y,Z},{18,734,138},Glass);
+			Box({X-416,Y,Z-81},{46,810,18},Steel);
+		}
+		Box({X,Y,H+95},{575,372,190},Steel);
+	}
+	for (double Side : {-1.,1.})
+	{
+		const double Y = Side * 607.;
+		for (double X = -2410; X <= 2150; X += 1140)
+		{
+			Tube({X,Y,0},{X,Y,524},15,Steel);
+			Box({X,Side*495,492},{12,251,15},Steel);
+			Box({X,Side*410,476},{95,28,12},Glass);
+			if (X >= 2150) { continue; }
+			FVector Last(X,Side*483,495);
+			for (int Span = 1; Span <= 12; ++Span)
+			{
+				const double T = Span / 12.;
+				const FVector Next(X+1140*T, Side*483, 495-327*T*(1-T));
+				Tube(Last,Next,3.2,Glass);
+				Last = Next;
 			}
 		}
 	}
