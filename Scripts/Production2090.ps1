@@ -61,11 +61,14 @@ if (!$useEditor) {
     $windows = Join-Path $saved "$ArchiveName/Windows"
     $launcher = Join-Path $windows 'project_1_TLOU.exe'
     if (!(Test-Path -LiteralPath $launcher -PathType Leaf)) { throw "Missing $launcher" }
-    $manifest = Get-Content -LiteralPath (Join-Path $windows 'Manifest_UFSFiles_Win64.txt')
+    $manifest = (Get-Content -LiteralPath (Join-Path $windows 'Manifest_UFSFiles_Win64.txt') -Raw).Replace('\','/')
     foreach ($asset in $core) {
-        if (!($manifest -match ([regex]::Escape("/Content/$asset") + '\s'))) { throw "Production cook omitted $asset" }
+        $pattern = '(?m)(?:^|/)' + [regex]::Escape("Content/$asset") + '(?:\s|$)'
+        if ($manifest -notmatch $pattern) { throw "Production cook omitted $asset" }
     }
-    if ($manifest -match '/Generated/Lvl_2090_(Intro|TestMission)\.umap') { throw 'Unexpected preview map in production' }
+    if ($manifest -match '(?m)(?:^|/)Content/Project2090/Generated/Lvl_2090_(Intro|TestMission)\.umap(?:\s|$)') {
+        throw 'Unexpected preview map in production'
+    }
     Write-Host "Verified production manifest at $windows"
     if ($Step -eq 'Package') { Write-Host "Launcher at $launcher"; return }
     if ($ArchiveName -notlike 'Production-Development-*') { throw 'Automation requires a Development archive.' }

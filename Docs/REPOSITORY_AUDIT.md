@@ -20,3 +20,7 @@ Baseline inspected: [decc844](https://github.com/krishang25272-stack/Project-209
 4. Verify redistribution rights, package integrity, required runtimes and clean-machine launch before publishing the ZIP and checksum.
 
 This review did not play the game, create a game executable or publish a release. It does not establish that all source code is bug-free.
+
+## Follow-up build reliability pass
+
+The release helper now checks the editor executable and build tools before beginning. It explicitly compiles the appropriate editor module before cooking, so a fresh checkout does not rely on already-existing local editor binaries. Production manifest checks normalize path separators and require complete asset path matches. These are source-level changes; the Windows toolchain and Unreal execution have not been tested in this environment.

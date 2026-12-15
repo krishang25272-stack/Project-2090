@@ -13,8 +13,21 @@ $engineRoot = (Resolve-Path -LiteralPath $Engine).Path
 $project = Join-Path $root 'project_1_TLOU.uproject'
 $saved = Join-Path $root 'Saved'
 if (!(Test-Path -LiteralPath $project -PathType Leaf)) { throw 'Project descriptor missing.' }
-if (!(Test-Path -LiteralPath (Join-Path $engineRoot 'Build\BatchFiles\RunUAT.bat') -PathType Leaf)) {
-    throw 'Supply the Unreal Engine directory (not its parent).'
+# A clean checkout must be able to build the editor module before cooking.
+$buildTools = @(
+    'Build\BatchFiles\RunUAT.bat',
+    'Build\BatchFiles\Build.bat',
+    'Build\Build.version',
+    'Binaries\Win64\UnrealEditor-Cmd.exe'
+)
+$missingTools = @($buildTools | Where-Object {
+    !(Test-Path -LiteralPath (Join-Path $engineRoot $_) -PathType Leaf)
+})
+if ($missingTools.Count) {
+    throw ("Unreal Engine directory is incomplete (supply its Engine folder): " + ($missingTools -join ', '))
+}
+if (!(Get-Command git -CommandType Application -ErrorAction SilentlyContinue)) {
+    throw 'Git for Windows and Git LFS are required on the build machine.'
 }
 $version = Get-Content -LiteralPath (Join-Path $engineRoot 'Build\Build.version') -Raw | ConvertFrom-Json
 if ($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 8 -or $version.PatchVersion -ne 4) {
@@ -96,6 +109,7 @@ if ($Mode -eq 'Preview') {
     # Stage and test the isolated first-party development fixture, not the production route.
     $before = @(Get-ArchiveSnapshot)
     & $verify Stage -StageName $StageName -Engine $engineRoot
+    & $verify Editor -StageName $StageName -Engine $engineRoot
     & $verify Package -StageName $StageName -Engine $engineRoot -Configuration Development -Preview
     $archive = Find-NewArchive "$StageName-Development-*" $before
     & $verify CheckPackage -StageName $StageName -Engine $engineRoot -ArchiveName $archive.Name
@@ -103,6 +117,9 @@ if ($Mode -eq 'Preview') {
     $edition = 'Preview Development: short preview city and template character; not the original production campaign.'
 } else {
     # Requires locally restored authorized content. No attempt to obtain vendor files.
+    # Compile the project's editor module once before the Development and Shipping cooks.
+    & (Join-Path $engineRoot 'Build\BatchFiles\Build.bat') project_1_TLOUEditor Win64 Development "-Project=$project" -WaitMutex -NoEngineChanges -NoHotReloadFromIDE -MaxParallelActions=3
+    if ($LASTEXITCODE -ne 0) { throw "Production editor build exited with $LASTEXITCODE" }
     $before = @(Get-ArchiveSnapshot)
     & $production Package -Engine $engineRoot -Configuration Development
     $development = Find-NewArchive 'Production-Development-*' $before
