@@ -1,0 +1,141 @@
+# Maintainer-only packaging helper. Never installs Unreal or publishes an untested release.
+[CmdletBinding()]
+param(
+    [Parameter(Mandatory)] [ValidateSet('Preview','Production')] [string] $Mode,
+    [Parameter(Mandatory)] [string] $Engine,
+    [ValidatePattern('^P[0-9]{2,5}$')] [string] $StageName = 'P9209'
+)
+$ErrorActionPreference = 'Stop'
+if ($env:OS -ne 'Windows_NT') { throw 'Requires a Windows Unreal build machine.' }
+$root = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '..')).Path
+$engineRoot = (Resolve-Path -LiteralPath $Engine).Path
+$project = Join-Path $root 'project_1_TLOU.uproject'
+$saved = Join-Path $root 'Saved'
+if (!(Test-Path -LiteralPath $project -PathType Leaf)) { throw 'Project descriptor missing.' }
+if (!(Test-Path -LiteralPath (Join-Path $engineRoot 'Build\BatchFiles\RunUAT.bat') -PathType Leaf)) {
+    throw 'Supply the Unreal Engine directory (not its parent).'
+}
+$version = Get-Content -LiteralPath (Join-Path $engineRoot 'Build\Build.version') -Raw | ConvertFrom-Json
+if ($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 8 -or $version.PatchVersion -ne 4) {
+    throw 'The archive requires Unreal Engine 5.8.4. Do not silently upgrade it.'
+}
+$revision = & git -C $root rev-parse HEAD
+if ($LASTEXITCODE -ne 0) { throw 'A Git checkout is required.' }
+$dirty = @(& git -C $root status --porcelain -- Source Config project_1_TLOU.uproject)
+if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) {
+    throw 'Commit or review local Source/Config changes before preparing a reproducible build.'
+}
+& git -C $root lfs pull
+if ($LASTEXITCODE -ne 0) { throw 'Git LFS pull failed.' }
+& git -C $root lfs fsck
+if ($LASTEXITCODE -ne 0) { throw 'Git LFS validation failed.' }
+
+$verify = Join-Path $PSScriptRoot 'Verify2090.ps1'
+$production = Join-Path $PSScriptRoot 'Production2090.ps1'
+
+function Get-ArchiveSnapshot {
+    if (Test-Path -LiteralPath $saved -PathType Container) {
+        Get-ChildItem -LiteralPath $saved -Directory | ForEach-Object { $_.FullName }
+    }
+}
+function Find-NewArchive([string] $Pattern, [string[]] $Before) {
+    $new = @(Get-ChildItem -LiteralPath $saved -Directory -Filter $Pattern |
+        Where-Object { $_.FullName -notin $Before })
+    if ($new.Count -ne 1) { throw "Expected exactly one new archive matching $Pattern." }
+    return $new[0]
+}
+if ($Mode -eq 'Preview') {
+    # Stage and test the isolated first-party development fixture, not the production route.
+    $before = @(Get-ArchiveSnapshot)
+    & $verify Stage -StageName $StageName -Engine $engineRoot
+    & $verify Package -StageName $StageName -Engine $engineRoot -Configuration Development -Preview
+    $archive = Find-NewArchive "$StageName-Development-*" $before
+    & $verify CheckPackage -StageName $StageName -Engine $engineRoot -ArchiveName $archive.Name
+    $launch = 'start "" "%~dp0project_1_TLOU.exe" -Project2090UseIntroPreview'
+    $edition = 'Preview Development: short preview city and template character; not the original production campaign.'
+    $firstMap = 'Lvl_2090_Intro'
+} else {
+    # Requires locally restored authorized content. No attempt to obtain vendor files.
+    $before = @(Get-ArchiveSnapshot)
+    & $production Package -Engine $engineRoot -Configuration Development
+    $development = Find-NewArchive 'Production-Development-*' $before
+    & $production CheckPackage -Engine $engineRoot -ArchiveName $development.Name
+    $before = @(Get-ArchiveSnapshot)
+    & $production Package -Engine $engineRoot -Configuration Shipping
+    $archive = Find-NewArchive 'Production-Shipping-*' $before
+    $launch = 'start "" "%~dp0project_1_TLOU.exe"'
+    $edition = 'Production Shipping: development-route automation and shipping manifest validation completed; manual Shipping playtest still required.'
+    $firstMap = 'Lvl_01_AbandonedCity_Playable'
+}
+$windows = Join-Path $archive.FullName 'Windows'
+$exe = Join-Path $windows 'project_1_TLOU.exe'
+if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Packaged launcher missing.' }
+$manifest = Get-Content -LiteralPath (Join-Path $windows 'Manifest_UFSFiles_Win64.txt') -Raw
+foreach ($map in @('Lvl_2090_MainMenu', $firstMap, 'Lvl_2090_Depths')) {
+    if ($manifest -notmatch ([regex]::Escape("$map.umap"))) { throw "Cooked manifest missing $map." }
+}
+$containers = @(Get-ChildItem -LiteralPath $windows -Recurse -File |
+    Where-Object { $_.Extension -in '.pak','.utoc','.ucas' })
+if (!$containers.Count) { throw 'No cooked game containers found.' }
+$prereq = @(Get-ChildItem -LiteralPath $windows -Recurse -File -Filter 'UEPrereqSetup_x64.exe')
+$runtimeNote = if ($prereq.Count) {
+    'If a runtime is missing, follow the release prerequisite instructions and verify the bundled Unreal prerequisite installer before running it.'
+} else {
+    'No bundled Unreal prerequisite installer was detected. The publisher must verify runtime requirements and document official installation sources before release.'
+}
+$cmd = Join-Path $windows 'Play Project-2090.cmd'
+$notes = Join-Path $windows 'READ-ME-FIRST.txt'
+$buildInfo = Join-Path $windows 'BUILD-INFO.txt'
+foreach ($file in @($cmd,$notes,$buildInfo)) {
+    if (Test-Path -LiteralPath $file) { throw "Refusing to overwrite $file" }
+}
+Set-Content -LiteralPath $cmd -Encoding ASCII -Value @(
+    '@echo off',
+    'cd /d "%~dp0"',
+    'if not exist "%~dp0project_1_TLOU.exe" (',
+    '  echo Extract the entire ZIP before playing.',
+    '  pause',
+    '  exit /b 1',
+    ')',
+    $launch
+)
+Set-Content -LiteralPath $notes -Encoding UTF8 -Value @(
+    'PROJECT-2090 - Windows x64 prototype',
+    $edition,
+    'Extract the entire game ZIP. Double-click Play Project-2090.cmd and choose New Game.',
+    'Keep all files together. Unreal Editor, Visual Studio and Git are not required to play a packaged game.',
+    $runtimeNote,
+    'Start with a lower graphics preset if necessary. Minimum hardware requirements are not established.',
+    'If a launch error persists, report the release version, Windows version, GPU and error message. Do not share personal files or credentials.',
+    'Do not disable security software or bypass an unexplained security warning.'
+)
+Set-Content -LiteralPath $buildInfo -Encoding ASCII -Value @(
+    "Source revision: $revision",
+    'Engine: Unreal Engine 5.8.4',
+    "Edition: $Mode",
+    'Package automation completed before this bundle was prepared.',
+    'Manual clean-PC verification and redistribution review remain required.'
+)
+Add-Type -AssemblyName System.IO.Compression.FileSystem
+$zip = Join-Path $saved ("Project-2090-{0}-{1}-Windows.zip" -f $Mode,$archive.Name)
+if (Test-Path -LiteralPath $zip) { throw "ZIP already exists: $zip" }
+[IO.Compression.ZipFile]::CreateFromDirectory($windows,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
+$check = [IO.Compression.ZipFile]::OpenRead($zip)
+try {
+    $entries = @{}
+    foreach ($entry in $check.Entries) { $entries[$entry.FullName.Replace('\','/')] = $entry.Length }
+    foreach ($file in (Get-ChildItem -LiteralPath $windows -Recurse -File -Force)) {
+        $relative = $file.FullName.Substring($windows.Length + 1).Replace('\','/')
+        if (!$entries.ContainsKey($relative) -or $entries[$relative] -ne $file.Length) {
+            throw "ZIP entry missing or size mismatch: $relative"
+        }
+    }
+} finally { $check.Dispose() }
+$hash = Get-FileHash -LiteralPath $zip -Algorithm SHA256
+Set-Content -LiteralPath "$zip.sha256" -Encoding ASCII -Value ("{0}  {1}" -f $hash.Hash,(Split-Path -Leaf $zip))
+Write-Host "Candidate ZIP: $zip"
+Write-Host "SHA256: $($hash.Hash)"
+if ((Get-Item -LiteralPath $zip).Length -ge 2GB) {
+    Write-Warning 'ZIP is not below 2 GiB. Check current GitHub per-asset limits and use authorized alternate hosting if necessary.'
+}
+Write-Host 'NOT PUBLISHED. Manually test the extracted ZIP on a clean Windows PC and verify distribution rights before uploading.'

@@ -1,6 +1,33 @@
-# Project-2090 archive
+# Project-2090
 
-This private archive preserves the project source, configuration, scripts, tests and versioned content. Unreal binary assets are stored with Git LFS.
+A single-player, third-person, post-apocalyptic action-horror prototype built in Unreal Engine 5.8.4. Set in a decaying world in 2090.
+
+## Download and play (Windows x64)
+
+**Release status: no downloadable game build has been published yet.** This repository currently preserves the Unreal source project. The old local Windows packages are not included.
+
+[Check Windows game releases](https://github.com/krishang25272-stack/Project-2090/releases)
+
+When a tested release is published:
+
+1. Open **Releases** and choose a Windows game ZIP in the release's Assets section, not the automatically generated **Source code (zip)**.
+2. Extract the entire ZIP to a normal folder with Windows Extract All. Keep its contents together.
+3. Open `Play Project-2090.cmd` and choose **New Game**. The launcher supplies the correct arguments for that edition.
+4. If a required runtime is missing, follow the release's prerequisite instructions. Unreal Editor, Visual Studio, Git and Fab are not required to play an already packaged build.
+
+A release labeled **Preview** uses the archived short city and template character. It is not the original production city. A **Production** release requires the original missing level and licensed dependencies. Hardware requirements, sustained frame rate and manual playthrough duration have not been established.
+
+Do not download the source ZIP expecting an executable. The release page may remain empty until the game has actually been rebuilt and tested. See [Windows release preparation](Docs/WINDOWS_RELEASE.md) for the maintainer checklist and troubleshooting.
+
+## Project documentation
+
+- [Game design](Docs/GAME_DESIGN.md)
+- [Implementation record and historical tests](Docs/MASTER_IMPLEMENTATION_PLAN.md)
+- [Detailed technical documentation — pull request #1](https://github.com/krishang25272-stack/Project-2090/pull/1)
+
+## Source archive and restoration
+
+This public archive preserves the project source, configuration, scripts, tests and versioned content. Unreal binary assets are stored with Git LFS.
 
 ## Restore the source project
 
