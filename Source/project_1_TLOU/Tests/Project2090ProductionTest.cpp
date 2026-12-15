@@ -20,6 +20,7 @@
 #include "Project2090CombatComponent.h"
 #include "Project2090HealthComponent.h"
 #include "Project2090Mission.h"
+#include "Project2090Route.h"
 #include "Tests/AutomationCommon.h"
 #include "Project2090RenderSample.h"
 #include "project_1_TLOUCharacter.h"
@@ -155,7 +156,7 @@ bool FProject2090ProductionRoute::RunTest(const FString& Parameters)
 	using EChoice = EProject2090MenuChoice;
 	FString Profile;
 	if (!FParse::Param(FCommandLine::Get(), TEXT("Project2090ProductionCheck"))
-		|| FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+		|| Project2090Route::IsPreview()
 		|| !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile) || Profile.IsEmpty())
 	{
 		AddError(TEXT("Use -Project2090ProductionCheck and a disposable -UserDir= without preview mode."));

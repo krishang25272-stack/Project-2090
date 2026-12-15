@@ -25,7 +25,7 @@ $saved = Join-Path $root 'Saved'
 $stage = Join-Path $saved $StageName
 $stagedProject = Join-Path $stage $project
 $marker = Join-Path $stage '.verify2090'
-$identity = "Project2090 isolated staging v1 | $root | $StageName"
+$identity = "Project2090 isolated staging v2 | $root | $StageName"
 
 function Assert-PlainPath([string] $path) {
     if ((Test-Path -LiteralPath $path) -and
@@ -99,6 +99,18 @@ if ($Step -in @('Stage','Sync')) {
         if ($file -match '^(Source/.+\.(cs|h|cpp|inl)|Config/.+\.ini)$') { Copy-ProjectFile $file }
     }
     Copy-ProjectFile $project
+    # The staged Development build opens the preview even when the player runs
+    # the EXE without arguments. The original checkout keeps the production default.
+    $routeHeader = Join-Path $stage 'Source/project_1_TLOU/Project2090Route.h'
+    $sourceRouteHeader = Join-Path $root 'Source/project_1_TLOU/Project2090Route.h'
+    Assert-PlainPath $routeHeader
+    Assert-PlainPath $sourceRouteHeader
+    $routeText = [IO.File]::ReadAllText($sourceRouteHeader)
+    if ($routeText -notmatch '(?m)^#define PROJECT2090_STAGED_PREVIEW 0\r?$') {
+        throw 'Expected the unmodified default preview definition in the source route header.'
+    }
+    $routeText = $routeText.Replace('#define PROJECT2090_STAGED_PREVIEW 0','#define PROJECT2090_STAGED_PREVIEW 1')
+    [IO.File]::WriteAllText($routeHeader, $routeText, [Text.UTF8Encoding]::new($false))
     # Only the disposable development checkout points at the test street.
     $previewConfig = Join-Path $stage 'Config/DefaultGame.ini'
     Assert-PlainPath $previewConfig
@@ -115,6 +127,12 @@ if ($Step -in @('Stage','Sync')) {
 
 Assert-PlainPath $stagedProject
 if (!(Test-Path -LiteralPath $stagedProject -PathType Leaf)) { throw 'Missing staged project.' }
+$routeHeader = Join-Path $stage 'Source/project_1_TLOU/Project2090Route.h'
+Assert-PlainPath $routeHeader
+if (!(Test-Path -LiteralPath $routeHeader -PathType Leaf) -or
+    [IO.File]::ReadAllText($routeHeader) -notmatch '(?m)^#define PROJECT2090_STAGED_PREVIEW 1\r?$') {
+    throw 'Staged preview definition missing. Use a fresh Stage or Sync before building.'
+}
 $batch = Join-Path $Engine 'Build\BatchFiles'
 if ($Step -eq 'Editor') {
     & (Join-Path $batch 'Build.bat') project_1_TLOUEditor Win64 Development "-Project=$stagedProject" -WaitMutex -NoEngineChanges -NoHotReloadFromIDE -MaxParallelActions=3
@@ -140,11 +158,11 @@ if ($Step -eq 'Editor') {
     # Cook packages to local files. Staging still builds IoStore containers, with no dependency
     # on the Zen server retaining every cooked chunk until UnrealPak requests it.
     & (Join-Path $batch 'RunUAT.bat') -nocompileuat BuildCookRun "-project=$stagedProject" -noP4 -platform=Win64 `
-        "-clientconfig=$Configuration" -build -cook '-AdditionalCookerOptions=-SkipZenStore -Project2090UseIntroPreview' -stage -pak -prereqs -archive "-archivedirectory=$archive" -unattended -utf8output
+        "-clientconfig=$Configuration" -build -cook '-AdditionalCookerOptions=-SkipZenStore' -stage -pak -prereqs -archive "-archivedirectory=$archive" -unattended -utf8output
     if ($LASTEXITCODE -ne 0) { throw "Windows package exited with $LASTEXITCODE" }
     $exe = Join-Path $archive 'Windows\project_1_TLOU.exe'
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected packaged executable missing at $exe" }
-    Write-Host "Development test only. Launch $exe with -Project2090UseIntroPreview."
+    Write-Host "Development preview only. Launch $exe directly; no preview argument is required."
 } else {
     $defaults = [ordered]@{
         'Project2090.Batch4.FrontEndSmoke'    = 'Lvl_2090_MainMenu'
@@ -191,7 +209,7 @@ if ($Step -eq 'Editor') {
             $log = Join-Path $stage ("{0}-{1}.log" -f $test, (Get-Date -Format yyyyMMdd-HHmmssfff))
             $options = @($stagedProject,$level,'-game')
         }
-        $options += @('-NoCrashReports','-NoTrace',"-UserDir=$profile",'-unattended','-nop4','-nosplash','-Project2090UseIntroPreview',
+        $options += @('-NoCrashReports','-NoTrace',"-UserDir=$profile",'-unattended','-nop4','-nosplash',
             "-ExecCmds=Automation RunTests $test",'-TestExit=Automation Test Queue Empty',"-abslog=$log")
         if ($test -eq 'Project2090.Gameplay.InfectedSmoke') { $options += '-ini:Engine:[/Script/NavigationSystem.RecastNavMesh]:RuntimeGeneration=Dynamic' }
         if ($Render) {

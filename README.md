@@ -12,7 +12,7 @@ When a tested release is published:
 
 1. Open **Releases** and choose a Windows game ZIP in the release's Assets section, not the automatically generated **Source code (zip)**.
 2. Extract the entire ZIP to a normal folder with Windows Extract All. Keep its contents together.
-3. Open `Play Project-2090.cmd` and choose **New Game**. The launcher supplies the correct arguments for that edition.
+3. Open `Play Project-2090.cmd` and choose **New Game**. New preview candidates built with the updated staging script also launch directly from `project_1_TLOU.exe` without a preview argument.
 4. If a required runtime is missing, follow the release's prerequisite instructions. Unreal Editor, Visual Studio, Git and Fab are not required to play an already packaged build.
 
 A release labeled **Preview** uses the archived short city and template character. It is not the original production city. A **Production** release requires the original missing level and licensed dependencies. Hardware requirements, sustained frame rate and manual playthrough duration have not been established.

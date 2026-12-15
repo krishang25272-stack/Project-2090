@@ -29,11 +29,13 @@ $core = @('Project2090/Generated/Lvl_2090_MainMenu.umap',
     'QuantumCharacter/Mesh/SKM_QuantumCharacter.uasset',
     'Project2090/Generated/ABP_2090EquipmentLayer.uasset',
     'Project2090/Generated/M_2090Weathered.uasset',
+    'Project2090/Generated/M_ArcadeDistortion.uasset',
     'Project2090/Generated/M_2090FieldFinish.uasset',
     'Project2090/Generated/SM_2090_Vesper.uasset',
     'Project2090/Generated/SM_2090_Cinder.uasset',
     'Project2090/Generated/SM_2090_Halo.uasset',
     'Project2090/Generated/M_InfectedOrganic.uasset',
+    'Project2090/Generated/SM_InfectedCarapace.uasset',
     'Project2090/Generated/SM_InfectedNodule.uasset')
 if ($Step -ne 'CheckPackage') {
     foreach ($asset in $core) {

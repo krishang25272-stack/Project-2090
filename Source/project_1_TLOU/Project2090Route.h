@@ -4,6 +4,11 @@
 #include "Misc/CommandLine.h"
 #include "Misc/PackageName.h"
 
+// Only Verify2090.ps1 changes this value, in its isolated staged copy.
+#ifndef PROJECT2090_STAGED_PREVIEW
+#define PROJECT2090_STAGED_PREVIEW 0
+#endif
+
 namespace Project2090Route
 {
 	inline constexpr TCHAR City[] = TEXT("/Game/Project2090/Generated/Lvl_01_AbandonedCity_Playable");
@@ -15,6 +20,8 @@ namespace Project2090Route
 	{
 #if UE_BUILD_SHIPPING
 		return false;
+#elif PROJECT2090_STAGED_PREVIEW
+		return true;
 #else
 		return FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"));
 #endif

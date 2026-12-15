@@ -99,9 +99,8 @@ if ($Mode -eq 'Preview') {
     & $verify Package -StageName $StageName -Engine $engineRoot -Configuration Development -Preview
     $archive = Find-NewArchive "$StageName-Development-*" $before
     & $verify CheckPackage -StageName $StageName -Engine $engineRoot -ArchiveName $archive.Name
-    $launch = 'start "" "%~dp0project_1_TLOU.exe" -Project2090UseIntroPreview'
+    $launch = 'start "" "%~dp0project_1_TLOU.exe"'
     $edition = 'Preview Development: short preview city and template character; not the original production campaign.'
-    $firstMap = 'Lvl_2090_Intro'
 } else {
     # Requires locally restored authorized content. No attempt to obtain vendor files.
     $before = @(Get-ArchiveSnapshot)
@@ -113,14 +112,21 @@ if ($Mode -eq 'Preview') {
     $archive = Find-NewArchive 'Production-Shipping-*' $before
     $launch = 'start "" "%~dp0project_1_TLOU.exe"'
     $edition = 'Production Shipping: development-route automation and shipping manifest validation completed; manual Shipping playtest still required.'
-    $firstMap = 'Lvl_01_AbandonedCity_Playable'
 }
 $windows = Join-Path $archive.FullName 'Windows'
 $exe = Join-Path $windows 'project_1_TLOU.exe'
 if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw 'Packaged launcher missing.' }
-$manifest = Get-Content -LiteralPath (Join-Path $windows 'Manifest_UFSFiles_Win64.txt') -Raw
-foreach ($map in @('Lvl_2090_MainMenu', $firstMap, 'Lvl_2090_Depths')) {
-    if ($manifest -notmatch ([regex]::Escape("$map.umap"))) { throw "Cooked manifest missing $map." }
+$manifest = (Get-Content -LiteralPath (Join-Path $windows 'Manifest_UFSFiles_Win64.txt') -Raw).Replace('\','/')
+# Check the full package paths, including all explicitly cooked runtime assets.
+foreach ($asset in $required) {
+    $pattern = '(?m)(?:^|/)' + [regex]::Escape($asset) + '(?:\s|$)'
+    if ($manifest -notmatch $pattern) { throw "Cooked manifest missing $asset." }
+}
+if ($Mode -eq 'Preview' -and $manifest -match '(?m)(?:^|/)Content/(?:Project2090/Generated/Lvl_01_AbandonedCity_Playable\.umap|QuantumCharacter/)') {
+    throw 'Unexpected production content in the preview package.'
+}
+if ($Mode -eq 'Production' -and $manifest -match '(?m)(?:^|/)Content/Project2090/Generated/Lvl_2090_(Intro|TestMission)\.umap') {
+    throw 'Unexpected development fixture in the production package.'
 }
 $containers = @(Get-ChildItem -LiteralPath $windows -Recurse -File |
     Where-Object { $_.Extension -in '.pak','.utoc','.ucas' })

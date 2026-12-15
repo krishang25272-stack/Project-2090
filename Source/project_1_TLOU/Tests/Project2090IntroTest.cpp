@@ -18,6 +18,7 @@
 #include "Project2090EquipmentAnimation.h"
 #include "Project2090HealthComponent.h"
 #include "Project2090Mission.h"
+#include "Project2090Route.h"
 #include "Project2090Settings.h"
 #include "Project2090RenderSample.h"
 #include "Widgets/Input/SButton.h"
@@ -34,7 +35,7 @@ namespace
 	{
 		if (!FParse::Param(FCommandLine::Get(), bWrite ? TEXT("Write2090Prefs") : TEXT("Check2090Prefs"))) { return true; }
 		FString Profile;
-		if ((!FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+		if ((!Project2090Route::IsPreview()
 			&& !FParse::Param(FCommandLine::Get(), TEXT("Project2090ProductionCheck")))
 			|| !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile) || Profile.IsEmpty())
 		{
@@ -94,7 +95,7 @@ bool FProject2090ProductionResume::RunTest(const FString& Parameters)
 	const bool bWrite = FParse::Param(FCommandLine::Get(), TEXT("Write2090Prefs"));
 	FString Profile;
 	if (!FParse::Param(FCommandLine::Get(), TEXT("Project2090ProductionCheck"))
-		|| FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview"))
+		|| Project2090Route::IsPreview()
 		|| bWrite == FParse::Param(FCommandLine::Get(), TEXT("Check2090Prefs"))
 		|| !FParse::Value(FCommandLine::Get(), TEXT("UserDir="), Profile)
 		|| !FPaths::GetCleanFilename(Profile).StartsWith(TEXT("ProductionCheck-"))
@@ -364,9 +365,9 @@ bool FProject2090FrontEndTest::RunTest(const FString& Parameters)
 		return false;
 	}
 	TestEqual(TEXT("Generated front-end opens the main menu"), Controller->GetProjectMenu(), EProject2090Menu::Main);
-	if (!FParse::Param(FCommandLine::Get(), TEXT("Project2090UseIntroPreview")))
+	if (!Project2090Route::IsPreview())
 	{
-		AddError(TEXT("Run the front-end smoke test with -Project2090UseIntroPreview."));
+		AddError(TEXT("Run the front-end smoke test in the staged preview or with -Project2090UseIntroPreview."));
 		return false;
 	}
 	TestTrue(TEXT("Settings open from menu"), Controller->ChooseMenuAction(EProject2090MenuChoice::Settings));

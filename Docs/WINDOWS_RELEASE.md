@@ -17,7 +17,7 @@ From the repository root, in PowerShell:
 .\Scripts\Prepare-Project2090-Download.ps1 -Mode Preview -Engine 'D:\UE_5.8\Engine'
 ```
 
-For a subsequent preview build, supply a new unused stage name such as `-StageName P9210`. Preview is the existing Development fixture with the short preview city and template character. It does not reproduce the original production campaign.
+Use a new unused stage name such as `-StageName P9210` when rebuilding. The v2 staging marker rejects older stages: do not reuse or distribute older archives as if they contained the new changes. Preview is the isolated Development fixture with the short preview city and template character. It does not reproduce the original production campaign. The staging script changes the preview default in the staged C++ header only, leaving the original checkout's default unchanged; Shipping always selects production. The new packaged smoke tests intentionally omit the preview command-line flag so the same no-flag launch path as players is exercised.
 
 For Production, first restore the exact city integration, original character, lighting/overgrowth dependencies and authorized licensed content at the paths in [the restoration guide](../README.md). Then run:
 
@@ -27,7 +27,7 @@ For Production, first restore the exact city integration, original character, li
 
 To check the installed engine version, checkout cleanliness, required maps, explicitly cooked runtime assets and Git LFS without starting a build, add `-PreflightOnly` to the command. Both modes reject modified tracked inputs and unexpected untracked source/config/script files. Preview additionally rejects untracked Content; Production permits separately restored local Content because the original city and licensed packages are intentionally not tracked. Do not commit those packages to satisfy a cleanliness check. The source revision alone cannot reproduce the local production content. It may download required Git LFS objects, but does not compile, cook or create a ZIP. A failed preflight is not a game runtime test.
 
-The helper calls the existing Verify2090.ps1 or Production2090.ps1 scripts. Preview runs package checks; Production builds and checks a Development package before producing Shipping. It checks the expected cooked-map manifest and container presence, creates a launcher and explanatory notes, creates a ZIP of the full Windows directory, checks the game executable, cooked containers and each ZIP entry's name, size and SHA-256 content, and writes a SHA-256 sidecar under Saved. The build scripts request Unreal prerequisites during staging; confirm the installer is actually included and signed before distribution. Unexpected transient files block bundling. An interrupted or failed ZIP remains marked .partial. The updated wrapper has been statically reviewed against the archived scripts and asset paths, but has not been run with PowerShell or Unreal in the current environment. Existing tests do not replace human playtesting.
+The helper calls the existing Verify2090.ps1 or Production2090.ps1 scripts. Preview runs package checks; Production builds and checks a Development package before producing Shipping. It checks the exact cooked-map and runtime-asset paths in the manifest and container presence, creates a launcher and explanatory notes, creates a ZIP of the full Windows directory, checks the game executable, cooked containers and each ZIP entry's name, size and SHA-256 content, and writes a SHA-256 sidecar under Saved. The build scripts request Unreal prerequisites during staging; confirm the installer is actually included and signed before distribution. Unexpected transient files block bundling. An interrupted or failed ZIP remains marked .partial. The updated wrapper has been statically reviewed against the archived scripts and asset paths, but has not been run with PowerShell or Unreal in the current environment. Existing tests do not replace human playtesting.
 
 ## Release gate (maintainer)
 
@@ -35,7 +35,7 @@ Before any public upload:
 
 - Confirm that every asset in the **cooked distribution** can be redistributed under its applicable license, including Unreal/Epic/Fab and third-party content. Do not publish raw vendor packages or keys.
 - Inspect the candidate ZIP: launcher, game binaries, containers, configuration and required runtime files must be present. Exclude editor caches, personal saves, crash reports, private credentials and development logs.
-- Extract the ZIP on a separate compatible Windows PC without Unreal Editor or Visual Studio. Verify launch from the supplied CMD, including from a directory containing spaces.
+- Extract the ZIP on a separate compatible Windows PC without Unreal Editor or Visual Studio. Verify launch from the supplied CMD and directly from the EXE, including from a directory containing spaces.
 - Complete a natural start-to-finish run with keyboard/mouse, visible UI, sound, checkpoints, retry, Continue after restart, pause/settings, ending and exit. Record real performance, tested hardware, runtime requirements and known issues.
 - Check the SHA-256 hash of the distribution. Review any security warnings instead of bypassing them. Confirm required prerequisite installer sources and signatures.
 - Create a release with the correct edition label and version. Publish only after the checks pass.
