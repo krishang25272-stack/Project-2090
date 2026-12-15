@@ -25,7 +25,9 @@ For Production, first restore the exact city integration, original character, li
 .\Scripts\Prepare-Project2090-Download.ps1 -Mode Production -Engine 'D:\UE_5.8\Engine'
 ```
 
-The helper calls the existing Verify2090.ps1 or Production2090.ps1 scripts. Preview runs package checks; Production builds and checks a Development package before producing Shipping. It checks the expected cooked-map manifest and container presence, creates a launcher and explanatory notes, creates a ZIP of the full Windows directory, checks ZIP entry names and sizes, and writes a SHA-256 sidecar under Saved. This new wrapper has not been run against Unreal in the current environment. Existing tests do not replace human playtesting.
+To check the installed engine version, checkout cleanliness, required assets and Git LFS without starting a build, add `-PreflightOnly` to the command. It may download required Git LFS objects, but does not compile, cook or create a ZIP. A failed preflight is not a game runtime test.
+
+The helper calls the existing Verify2090.ps1 or Production2090.ps1 scripts. Preview runs package checks; Production builds and checks a Development package before producing Shipping. It checks the expected cooked-map manifest and container presence, creates a launcher and explanatory notes, creates a ZIP of the full Windows directory, checks the game executable, cooked containers and each ZIP entry's name, size and SHA-256 content, and writes a SHA-256 sidecar under Saved. The build scripts request Unreal prerequisites during staging; confirm the installer is actually included and signed before distribution. Unexpected transient files block bundling. An interrupted or failed ZIP remains marked .partial. The updated wrapper has been statically reviewed against the archived scripts and asset paths, but has not been run with PowerShell or Unreal in the current environment. Existing tests do not replace human playtesting.
 
 ## Release gate (maintainer)
 

@@ -49,7 +49,7 @@ if ($Step -eq 'Package') {
     $uat = Join-Path $Engine 'Build\BatchFiles\RunUAT.bat'
     $uatArgs = @('-nocompileuat','BuildCookRun',"-project=$project",'-noP4','-platform=Win64',
         "-clientconfig=$Configuration",'-build','-cook','-AdditionalCookerOptions=-SkipZenStore',
-        '-stage','-pak','-archive',"-archivedirectory=$archive",'-unattended','-utf8output')
+        '-stage','-pak','-prereqs','-archive',"-archivedirectory=$archive",'-unattended','-utf8output')
     & $uat @uatArgs
     if ($LASTEXITCODE -ne 0) { throw "Production BuildCookRun failed with $LASTEXITCODE" }
 }

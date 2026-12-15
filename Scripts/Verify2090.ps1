@@ -140,7 +140,7 @@ if ($Step -eq 'Editor') {
     # Cook packages to local files. Staging still builds IoStore containers, with no dependency
     # on the Zen server retaining every cooked chunk until UnrealPak requests it.
     & (Join-Path $batch 'RunUAT.bat') -nocompileuat BuildCookRun "-project=$stagedProject" -noP4 -platform=Win64 `
-        "-clientconfig=$Configuration" -build -cook '-AdditionalCookerOptions=-SkipZenStore -Project2090UseIntroPreview' -stage -pak -archive "-archivedirectory=$archive" -unattended -utf8output
+        "-clientconfig=$Configuration" -build -cook '-AdditionalCookerOptions=-SkipZenStore -Project2090UseIntroPreview' -stage -pak -prereqs -archive "-archivedirectory=$archive" -unattended -utf8output
     if ($LASTEXITCODE -ne 0) { throw "Windows package exited with $LASTEXITCODE" }
     $exe = Join-Path $archive 'Windows\project_1_TLOU.exe'
     if (!(Test-Path -LiteralPath $exe -PathType Leaf)) { throw "Expected packaged executable missing at $exe" }

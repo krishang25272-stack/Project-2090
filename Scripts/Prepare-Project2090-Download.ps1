@@ -3,7 +3,8 @@
 param(
     [Parameter(Mandatory)] [ValidateSet('Preview','Production')] [string] $Mode,
     [Parameter(Mandatory)] [string] $Engine,
-    [ValidatePattern('^P[0-9]{2,5}$')] [string] $StageName = 'P9209'
+    [ValidatePattern('^P[0-9]{2,5}$')] [string] $StageName = 'P9209',
+    [switch] $PreflightOnly
 )
 $ErrorActionPreference = 'Stop'
 if ($env:OS -ne 'Windows_NT') { throw 'Requires a Windows Unreal build machine.' }
@@ -21,14 +22,42 @@ if ($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 8 -or $version.Pat
 }
 $revision = & git -C $root rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'A Git checkout is required.' }
-$dirty = @(& git -C $root status --porcelain -- Source Config project_1_TLOU.uproject)
+$dirty = @(& git -C $root status --porcelain --untracked-files=all -- Source Config Content Scripts project_1_TLOU.uproject)
 if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) {
-    throw 'Commit or review local Source/Config changes before preparing a reproducible build.'
+    throw 'Commit or review local source, config, content and script changes before preparing a reproducible build.'
 }
+$required = @(
+    'Content/Project2090/Generated/Lvl_2090_MainMenu.umap',
+    'Content/Project2090/Generated/Lvl_2090_Depths.umap'
+)
+if ($Mode -eq 'Preview') {
+    $required += 'Content/Project2090/Generated/Lvl_2090_Intro.umap'
+    if (!$PreflightOnly -and (Test-Path -LiteralPath (Join-Path $saved $StageName))) {
+        throw "Preview stage $StageName already exists. Supply a fresh -StageName."
+    }
+} else {
+    $required += @(
+        'Content/Project2090/Generated/Lvl_01_AbandonedCity_Playable.umap',
+        'Content/QuantumCharacter/Mesh/SKM_QuantumCharacter.uasset'
+    )
+}
+$missing = @($required | Where-Object {
+    !(Test-Path -LiteralPath (Join-Path $root $_) -PathType Leaf)
+})
+if ($missing.Count) { throw ("Required content missing; build not started: " + ($missing -join ', ')) }
 & git -C $root lfs pull
 if ($LASTEXITCODE -ne 0) { throw 'Git LFS pull failed.' }
 & git -C $root lfs fsck
 if ($LASTEXITCODE -ne 0) { throw 'Git LFS validation failed.' }
+foreach ($asset in $required) {
+    if ((Get-Item -LiteralPath (Join-Path $root $asset)).Length -lt 200) {
+        throw "Required content is empty or an unexpanded LFS pointer: $asset"
+    }
+}
+if ($PreflightOnly) {
+    Write-Host "Preflight checks completed for $Mode at $revision. No compile, cook or package was attempted."
+    return
+}
 
 $verify = Join-Path $PSScriptRoot 'Verify2090.ps1'
 $production = Join-Path $PSScriptRoot 'Production2090.ps1'
@@ -76,7 +105,27 @@ foreach ($map in @('Lvl_2090_MainMenu', $firstMap, 'Lvl_2090_Depths')) {
 }
 $containers = @(Get-ChildItem -LiteralPath $windows -Recurse -File |
     Where-Object { $_.Extension -in '.pak','.utoc','.ucas' })
-if (!$containers.Count) { throw 'No cooked game containers found.' }
+if (!$containers.Count -or @($containers | Where-Object { $_.Length -le 0 }).Count) {
+    throw 'Cooked game containers are missing or empty.'
+}
+$binaryDir = Join-Path $windows 'project_1_TLOU\Binaries\Win64'
+$gameBinaries = @(Get-ChildItem -LiteralPath $binaryDir -File -Filter 'project_1_TLOU*.exe' |
+    Where-Object { $_.Length -gt 0 })
+if (!$gameBinaries.Count -or (Get-Item -LiteralPath $exe).Length -le 0) {
+    throw 'Packaged game binary or bootstrap launcher is missing or empty.'
+}
+foreach ($toc in @($containers | Where-Object { $_.Extension -eq '.utoc' })) {
+    $data = [IO.Path]::ChangeExtension($toc.FullName, '.ucas')
+    if (!(Test-Path -LiteralPath $data -PathType Leaf) -or (Get-Item -LiteralPath $data).Length -le 0) {
+        throw "IoStore data container missing or empty: $data"
+    }
+}
+# Refuse obvious private or transient output instead of silently publishing it.
+$unexpected = @(Get-ChildItem -LiteralPath $windows -Recurse -File -Force | Where-Object {
+    $_.FullName.Substring($windows.Length + 1) -match '(^|[\\/])(?:Saved|Intermediate|DerivedDataCache|\.git)([\\/]|$)' -or
+    $_.Extension -in '.log','.dmp','.sav' -or $_.Name -in '.env','credentials.json'
+})
+if ($unexpected.Count) { throw "Unexpected transient or private files in package: $($unexpected[0].FullName). Review build output before bundling." }
 $prereq = @(Get-ChildItem -LiteralPath $windows -Recurse -File -Filter 'UEPrereqSetup_x64.exe')
 $runtimeNote = if ($prereq.Count) {
     'If a runtime is missing, follow the release prerequisite instructions and verify the bundled Unreal prerequisite installer before running it.'
@@ -119,19 +168,37 @@ Set-Content -LiteralPath $buildInfo -Encoding ASCII -Value @(
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 $zip = Join-Path $saved ("Project-2090-{0}-{1}-Windows.zip" -f $Mode,$archive.Name)
 if (Test-Path -LiteralPath $zip) { throw "ZIP already exists: $zip" }
-[IO.Compression.ZipFile]::CreateFromDirectory($windows,$zip,[IO.Compression.CompressionLevel]::Optimal,$false)
-$check = [IO.Compression.ZipFile]::OpenRead($zip)
+# Keep a failed or interrupted archive visibly incomplete.
+$partial = "$zip.partial"
+if (Test-Path -LiteralPath $partial) { throw "Incomplete ZIP already exists: $partial. Use a new build." }
+[IO.Compression.ZipFile]::CreateFromDirectory($windows,$partial,[IO.Compression.CompressionLevel]::Optimal,$false)
+$check = [IO.Compression.ZipFile]::OpenRead($partial)
 try {
     $entries = @{}
-    foreach ($entry in $check.Entries) { $entries[$entry.FullName.Replace('\','/')] = $entry.Length }
-    foreach ($file in (Get-ChildItem -LiteralPath $windows -Recurse -File -Force)) {
+    foreach ($entry in $check.Entries) {
+        $name = $entry.FullName.Replace('\','/')
+        if ($name.EndsWith('/')) { continue }
+        if ($entries.ContainsKey($name)) { throw "Duplicate ZIP entry: $name" }
+        $entries[$name] = $entry
+    }
+    $files = @(Get-ChildItem -LiteralPath $windows -Recurse -File -Force)
+    if ($entries.Count -ne $files.Count) { throw 'ZIP file count does not match staged files.' }
+    foreach ($file in $files) {
         $relative = $file.FullName.Substring($windows.Length + 1).Replace('\','/')
-        if (!$entries.ContainsKey($relative) -or $entries[$relative] -ne $file.Length) {
+        if (!$entries.ContainsKey($relative) -or $entries[$relative].Length -ne $file.Length) {
             throw "ZIP entry missing or size mismatch: $relative"
         }
+        $stream = $entries[$relative].Open()
+        try {
+            $actual = (Get-FileHash -InputStream $stream -Algorithm SHA256).Hash
+        } finally { $stream.Dispose() }
+        $expected = (Get-FileHash -LiteralPath $file.FullName -Algorithm SHA256).Hash
+        if ($actual -ne $expected) { throw "ZIP entry content mismatch: $relative" }
     }
 } finally { $check.Dispose() }
-$hash = Get-FileHash -LiteralPath $zip -Algorithm SHA256
+$hash = Get-FileHash -LiteralPath $partial -Algorithm SHA256
+# Only mark the archive complete after all entry checks have passed.
+Move-Item -LiteralPath $partial -Destination $zip
 Set-Content -LiteralPath "$zip.sha256" -Encoding ASCII -Value ("{0}  {1}" -f $hash.Hash,(Split-Path -Leaf $zip))
 Write-Host "Candidate ZIP: $zip"
 Write-Host "SHA256: $($hash.Hash)"
