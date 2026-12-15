@@ -22,13 +22,32 @@ if ($version.MajorVersion -ne 5 -or $version.MinorVersion -ne 8 -or $version.Pat
 }
 $revision = & git -C $root rev-parse HEAD
 if ($LASTEXITCODE -ne 0) { throw 'A Git checkout is required.' }
-$dirty = @(& git -C $root status --porcelain --untracked-files=all -- Source Config Content Scripts project_1_TLOU.uproject)
-if ($LASTEXITCODE -ne 0 -or $dirty.Count -gt 0) {
-    throw 'Commit or review local source, config, content and script changes before preparing a reproducible build.'
+# Both editions require unchanged tracked inputs. Production also needs local
+# licensed content that deliberately does not belong in the public repository.
+$dirty = @(& git -C $root status --porcelain --untracked-files=no -- Source Config Content Scripts project_1_TLOU.uproject)
+if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect tracked build inputs.' }
+if ($dirty.Count -gt 0) { throw 'Tracked build inputs differ from the source revision. Review them before building.' }
+$untrackedPaths = @('Source','Config','Scripts','project_1_TLOU.uproject')
+if ($Mode -eq 'Preview') { $untrackedPaths += 'Content' }
+$untracked = @(& git -C $root ls-files --others --exclude-standard -- @untrackedPaths)
+if ($LASTEXITCODE -ne 0) { throw 'Unable to inspect untracked build inputs.' }
+if ($untracked.Count -gt 0) { throw 'Unexpected untracked build inputs. Use a clean checkout; do not publish licensed raw assets.' }
+if ($Mode -eq 'Production') {
+    Write-Host 'Production uses authorized local content in addition to the tracked source. Do not commit vendor assets.'
 }
 $required = @(
     'Content/Project2090/Generated/Lvl_2090_MainMenu.umap',
-    'Content/Project2090/Generated/Lvl_2090_Depths.umap'
+    'Content/Project2090/Generated/Lvl_2090_Depths.umap',
+    'Content/Project2090/Generated/ABP_2090EquipmentLayer.uasset',
+    'Content/Project2090/Generated/M_2090Weathered.uasset',
+    'Content/Project2090/Generated/M_ArcadeDistortion.uasset',
+    'Content/Project2090/Generated/SM_2090_Vesper.uasset',
+    'Content/Project2090/Generated/SM_2090_Cinder.uasset',
+    'Content/Project2090/Generated/SM_2090_Halo.uasset',
+    'Content/Project2090/Generated/M_2090FieldFinish.uasset',
+    'Content/Project2090/Generated/M_InfectedOrganic.uasset',
+    'Content/Project2090/Generated/SM_InfectedCarapace.uasset',
+    'Content/Project2090/Generated/SM_InfectedNodule.uasset'
 )
 if ($Mode -eq 'Preview') {
     $required += 'Content/Project2090/Generated/Lvl_2090_Intro.umap'
@@ -162,6 +181,7 @@ Set-Content -LiteralPath $buildInfo -Encoding ASCII -Value @(
     "Source revision: $revision",
     'Engine: Unreal Engine 5.8.4',
     "Edition: $Mode",
+    $(if ($Mode -eq 'Production') { 'Content provenance: includes separately restored local assets; the source revision alone does not reproduce them.' } else { 'Content provenance: staged tracked preview assets.' }),
     'Package automation completed before this bundle was prepared.',
     'Manual clean-PC verification and redistribution review remain required.'
 )
